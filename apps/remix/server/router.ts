@@ -6,6 +6,7 @@ import { createDatabaseError, toPublicDatabaseError } from '@documenso/lib/error
 import { jobsClient } from '@documenso/lib/jobs/client';
 import { createJobShutdownMiddleware } from '@documenso/lib/jobs/client/graceful-shutdown';
 import { LicenseClient } from '@documenso/lib/server-only/license/license-client';
+import { installUnhandledRejectionHandler } from '@documenso/lib/server-only/process/unhandled-rejection';
 import { createRateLimitMiddleware } from '@documenso/lib/server-only/rate-limit/rate-limit-middleware';
 import {
   aiRateLimit,
@@ -36,6 +37,7 @@ import { appMiddleware } from './middleware';
 import { securityHeadersMiddleware } from './security-headers';
 import { openApiTrpcServerHandler } from './trpc/hono-trpc-open-api';
 import { reactRouterTrpcServer } from './trpc/hono-trpc-remix';
+import { trpcBodyLimit } from './trpc-body-limit';
 import { createTrpcRateLimitMiddleware } from './trpc-rate-limit';
 
 // Re-export so the rollup build (entry: server/router.ts) bundles
@@ -165,6 +167,7 @@ app.use('/api/jobs/*', createJobShutdownMiddleware());
 app.use('/api/jobs/*', jobsClient.getApiHandler());
 
 app.use('/api/trpc/fieldFile.upload', fieldFileUploadBodyLimit);
+app.use('/api/trpc/*', trpcBodyLimit);
 app.use('/api/trpc/*', trpcRateLimitMiddleware);
 app.use('/api/trpc/*', reactRouterTrpcServer);
 
@@ -208,3 +211,6 @@ export default app;
 
 // Solid Ten: the production entry (main.js) installs the SIGTERM drain with its HTTP server.
 export { installGracefulShutdown } from '@documenso/lib/jobs/client/graceful-shutdown';
+
+// Solid Ten: a stray rejected promise is logged and does not end the one app process.
+installUnhandledRejectionHandler();

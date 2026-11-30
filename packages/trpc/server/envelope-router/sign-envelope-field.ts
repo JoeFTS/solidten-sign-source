@@ -4,10 +4,12 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { plainRefusal } from '@documenso/lib/errors/plain-refusal';
 import { assertActionAuthActorIsRecipient } from '@documenso/lib/server-only/document/assert-completion-actor';
 import { validateFieldAuth } from '@documenso/lib/server-only/document/validate-field-auth';
+import { isAssistantSigningForAnother } from '@documenso/lib/server-only/field/assistant-signature-rule';
 import { lockEnvelopeForFieldWrite } from '@documenso/lib/server-only/field/lock-field-write';
 import { deleteRemovedFieldFiles } from '@documenso/lib/server-only/field-file/remove-field-files-in-transaction';
 import { applyFieldLogic, assertFieldSignableByLogic } from '@documenso/lib/server-only/field-logic/apply-field-logic';
 import { findInPersonHostForRequest } from '@documenso/lib/server-only/in-person/in-person-session';
+import { assertSignatureImageDecodes } from '@documenso/lib/server-only/pdf/assert-signature-image';
 import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
@@ -88,11 +90,8 @@ export const signEnvelopeFieldRoute = procedure
       );
     }
 
-    if (
-      field.type === FieldType.SIGNATURE &&
-      recipient.id !== field.recipientId &&
-      recipient.role === RecipientRole.ASSISTANT
-    ) {
+    // Solid Ten Sign (audit 2, A2-28): every signature field type, FREE_SIGNATURE included.
+    if (isAssistantSigningForAnother({ actor: recipient, field })) {
       throw new AppError(AppErrorCode.INVALID_REQUEST, {
         message: `Assistant recipients cannot sign signature fields`,
       });
@@ -185,6 +184,8 @@ export const signEnvelopeFieldRoute = procedure
         await lockEnvelopeForFieldWrite(tx, {
           envelopeId: envelope.id,
           recipientIds: [recipient.id, fieldRecipientId],
+          token,
+          fieldId: field.id,
         });
 
         const updatedField = await tx.field.update({
@@ -269,12 +270,22 @@ export const signEnvelopeFieldRoute = procedure
 
         signatureImageAsBase64 = isBase64 ? fieldValue.value : null;
         typedSignature = !isBase64 ? fieldValue.value : null;
+
+        // Solid Ten Sign (audit 2, A2-2/A2-41): decode the image once, as the seal will.
+        if (signatureImageAsBase64) {
+          await assertSignatureImageDecodes(signatureImageAsBase64, describeFieldForUserAtStart(field));
+        }
       }
     }
 
     const signedResult = await prisma.$transaction(async (tx) => {
       // Solid Ten Sign (AUD-C2): under the envelope lock, both recipients must still be NOT_SIGNED.
-      await lockEnvelopeForFieldWrite(tx, { envelopeId: envelope.id, recipientIds: [recipient.id, fieldRecipientId] });
+      await lockEnvelopeForFieldWrite(tx, {
+        envelopeId: envelope.id,
+        recipientIds: [recipient.id, fieldRecipientId],
+        token,
+        fieldId: field.id,
+      });
 
       const updatedField = await tx.field.update({
         where: {

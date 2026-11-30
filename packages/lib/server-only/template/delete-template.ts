@@ -4,6 +4,7 @@ import { EnvelopeType, WebhookTriggerEvents } from '@prisma/client';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { hardDeleteEnvelopeWithStoredRows } from '../envelope/st-hard-delete-envelope';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type DeleteTemplateOptions = {
@@ -25,9 +26,15 @@ export const deleteTemplate = async ({ id, userId, teamId }: DeleteTemplateOptio
     include: { documentMeta: true, recipients: true },
   });
 
-  const deletedTemplate = await prisma.envelope.delete({
-    where: envelopeWhereInput,
-  });
+  // Solid Ten Sign (A2-24, A2-25): the stored PDFs, meta and audit rows go with it.
+  const deletedTemplate = await prisma.$transaction(
+    async (tx) =>
+      await hardDeleteEnvelopeWithStoredRows(
+        tx,
+        { envelopeId: templateToDelete.id, actorUserId: userId },
+        async () => await tx.envelope.delete({ where: envelopeWhereInput }),
+      ),
+  );
 
   await triggerWebhook({
     event: WebhookTriggerEvents.TEMPLATE_DELETED,

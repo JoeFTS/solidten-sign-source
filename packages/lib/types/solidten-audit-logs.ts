@@ -27,8 +27,10 @@ export const SOLIDTEN_AUDIT_LOG_TYPES = [
   'FIELD_FILE_DOWNLOADED',
   'EMAIL_NOT_DELIVERED',
   'DOCUMENT_ACCESS_AUTH_2FA_LOCKED',
+  'DOCUMENT_ACCESS_AUTH_2FA_UNLOCKED',
   'DOCUMENT_SEAL_FAILED',
   'DIRECT_LINK_SUBMISSION_REFUSED',
+  'RECIPIENT_DEADLINE_RENEWED',
 ] as const;
 
 /**
@@ -335,6 +337,20 @@ export const ZDocumentAuditLogEventDocumentAccessAuth2FALockedSchema = z.object(
 });
 
 /**
+ * Event (A2-6): the sender sent the document again, and that cleared the recipient's
+ * wrong emailed access codes for the day, so the recipient can try again.
+ */
+export const ZDocumentAuditLogEventDocumentAccessAuth2FAUnlockedSchema = z.object({
+  type: z.literal('DOCUMENT_ACCESS_AUTH_2FA_UNLOCKED'),
+  data: z.object({
+    recipientId: z.number(),
+    recipientName: z.string(),
+    recipientEmail: z.string(),
+    clearedAttempts: z.number(),
+  }),
+});
+
+/**
  * Event: The final PDF (the seal) could not be made after every attempt. Written once per
  * envelope; the seal sweep keeps trying for 6 hours after the last signature (S-2).
  */
@@ -358,6 +374,23 @@ export const ZDocumentAuditLogEventDirectLinkSubmissionRefusedSchema = z.object(
   }),
 });
 
+/**
+ * Event (A2-37): a resend gave a recipient a new signing deadline. Written for every renewed
+ * recipient, also when no email goes out. `wasExpired` says the old deadline had passed (the
+ * resend revived an expired request).
+ */
+export const ZDocumentAuditLogEventRecipientDeadlineRenewedSchema = z.object({
+  type: z.literal('RECIPIENT_DEADLINE_RENEWED'),
+  data: z.object({
+    recipientId: z.number(),
+    recipientName: z.string(),
+    recipientEmail: z.string(),
+    previousExpiresAt: z.string().nullable(),
+    expiresAt: z.string(),
+    wasExpired: z.boolean(),
+  }),
+});
+
 export const ZSolidTenDocumentAuditLogEventSchemas = [
   ZDocumentAuditLogEventDocumentSendScheduledSchema,
   ZDocumentAuditLogEventDocumentSendUnscheduledSchema,
@@ -377,6 +410,8 @@ export const ZSolidTenDocumentAuditLogEventSchemas = [
   ZDocumentAuditLogEventFieldFileDownloadedSchema,
   ZDocumentAuditLogEventEmailNotDeliveredSchema,
   ZDocumentAuditLogEventDocumentAccessAuth2FALockedSchema,
+  ZDocumentAuditLogEventDocumentAccessAuth2FAUnlockedSchema,
   ZDocumentAuditLogEventDocumentSealFailedSchema,
   ZDocumentAuditLogEventDirectLinkSubmissionRefusedSchema,
+  ZDocumentAuditLogEventRecipientDeadlineRenewedSchema,
 ] as const;

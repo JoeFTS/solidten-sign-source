@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { lockEnvelopeForSenderFieldChange } from '@documenso/lib/server-only/field/lock-envelope-for-sender-field-change';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
@@ -89,6 +90,9 @@ export const deleteEnvelopeFieldRoute = authenticatedProcedure
     }
 
     await prisma.$transaction(async (tx) => {
+      // Solid Ten Sign (audit 2, A2-23): re-check under the lock the signer's write takes.
+      await lockEnvelopeForSenderFieldChange(tx, { envelopeId: envelope.id, recipientIds: [recipientWithFields.id] });
+
       const deletedField = await tx.field.delete({
         where: {
           id: fieldToDelete.id,

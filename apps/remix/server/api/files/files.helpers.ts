@@ -49,7 +49,10 @@ export const resolveFileUploadUserId = async (c: Context<HonoEnv>): Promise<numb
     return null;
   }
 
-  const verifiedToken = await verifyEmbeddingPresignToken({ token: presignToken }).catch(() => undefined);
+  // Solid Ten Sign (A2-29): only the create pages upload here; a token scoped to one envelope is refused.
+  const verifiedToken = await verifyEmbeddingPresignToken({ token: presignToken, requireUnscoped: true }).catch(
+    () => undefined,
+  );
 
   return verifiedToken?.userId ?? null;
 };

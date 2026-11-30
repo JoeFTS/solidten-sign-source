@@ -13,6 +13,7 @@ import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertFieldLogicAllowed, toFieldLogicDefinitions } from '../field-logic/assert-field-logic';
+import { lockEnvelopeForSenderFieldChange } from './lock-envelope-for-sender-field-change';
 
 export interface UpdateEnvelopeFieldsOptions {
   userId: number;
@@ -150,6 +151,12 @@ export const updateEnvelopeFields = async ({
 
   const updatedFields = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
+
+    // Solid Ten Sign (audit 2, A2-23): re-check under the lock the signer's write takes.
+    await lockEnvelopeForSenderFieldChange(tx, {
+      envelopeId: envelope.id,
+      recipientIds: fieldsToUpdate.map(({ originalField }) => originalField.recipientId),
+    });
 
     return await Promise.all(
       fieldsToUpdate.map(async ({ originalField, updateData, recipientEmail }) => {

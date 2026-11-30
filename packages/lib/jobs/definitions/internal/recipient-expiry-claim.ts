@@ -1,7 +1,7 @@
 import { prisma } from '@documenso/prisma';
-import { SigningStatus } from '@prisma/client';
 
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
+import { hasAuditEntryForExpiry, isExpiryDue } from './recipient-expiry-event';
 
 /** A live expiry job writes its audit entry within seconds of its claim. */
 const ABANDONED_CLAIM_MS = 60_000;
@@ -14,26 +14,42 @@ const ABANDONED_CLAIM_MS = 60_000;
 export const isAbandonedExpiryClaim = async (recipientId: number) => {
   const recipient = await prisma.recipient.findUnique({
     where: { id: recipientId },
-    select: { envelopeId: true, expirationNotifiedAt: true, signingStatus: true },
+    select: {
+      envelopeId: true,
+      expiresAt: true,
+      expirationNotifiedAt: true,
+      signingStatus: true,
+      envelope: { select: { status: true } },
+    },
   });
 
+  // Solid Ten Sign (A2-31): only while the current deadline has passed on a pending envelope; a
+  // renewal or a handover after the claim stops the take-over.
   if (
     !recipient?.expirationNotifiedAt ||
-    recipient.signingStatus === SigningStatus.SIGNED ||
-    recipient.signingStatus === SigningStatus.REJECTED ||
+    !recipient.expiresAt ||
+    !isExpiryDue(
+      {
+        expiresAt: recipient.expiresAt,
+        signingStatus: recipient.signingStatus,
+        envelopeStatus: recipient.envelope.status,
+      },
+      new Date(),
+    ) ||
     Date.now() - recipient.expirationNotifiedAt.getTime() < ABANDONED_CLAIM_MS
   ) {
     return false;
   }
 
-  const audit = await prisma.documentAuditLog.findFirst({
+  // Solid Ten Sign (A2-32): an entry for an earlier expiry of the same recipient does not count.
+  const entries = await prisma.documentAuditLog.findMany({
     where: {
       envelopeId: recipient.envelopeId,
       type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_EXPIRED,
       data: { path: ['recipientId'], equals: recipientId },
     },
-    select: { id: true },
+    select: { createdAt: true, data: true },
   });
 
-  return !audit;
+  return !hasAuditEntryForExpiry(entries, recipient.expiresAt);
 };

@@ -8,6 +8,11 @@ import { putPreparedPdfFileServerSide } from '@documenso/lib/universal/upload/pu
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
 import type { Envelope, EnvelopeItem, Recipient } from '@prisma/client';
+import {
+  assertFieldCountInTransaction,
+  countPlaceholderFields,
+  lockEnvelopeForFieldCount,
+} from '../field/field-count-limit';
 
 type UnsafeCreateEnvelopeItemsOptions = {
   files: {
@@ -63,6 +68,13 @@ export const UNSAFE_createEnvelopeItems = async ({
   );
 
   return await prisma.$transaction(async (tx) => {
+    // Solid Ten Sign (A2-30 review): fields made from PDF placeholders count toward the cap. The
+    // lock comes first, before the item insert, so parallel uploads run one after another.
+    if (envelope.recipients.length > 0) {
+      await lockEnvelopeForFieldCount(tx, envelope.id);
+      await assertFieldCountInTransaction(tx, envelope.id, countPlaceholderFields(envelopeItemsToCreate));
+    }
+
     const createdItems = await tx.envelopeItem.createManyAndReturn({
       data: envelopeItemsToCreate.map((item) => ({
         id: item.id,

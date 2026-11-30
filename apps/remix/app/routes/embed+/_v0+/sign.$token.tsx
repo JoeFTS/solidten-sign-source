@@ -6,6 +6,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
+import { isEmbedRecipientAccessAllowed } from '@documenso/lib/server-only/embedding/embed-recipient-access';
 import { resolveEmbedSignature } from '@documenso/lib/server-only/embedding/resolve-embed-signature';
 import { getEnvelopeForRecipientSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-recipient-signing';
 import { getEnvelopeRequiredAccessData } from '@documenso/lib/server-only/envelope/get-envelope-required-access-data';
@@ -102,6 +103,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
     documentAuth: document.authOptions,
+    recipientAuth: recipient.authOptions,
   });
 
   const isAccessAuthValid = derivedRecipientAccessAuth.every((accesssAuth) =>
@@ -392,6 +394,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
       token,
     },
     select: {
+      email: true,
       envelope: {
         select: {
           internalVersion: true,
@@ -403,6 +406,13 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
 
   if (!foundRecipient) {
     throw new Response('Not Found', { status: 404 });
+  }
+
+  // Solid Ten Sign (A2-17): the recipient's ACCESS rule of /sign/<token>, before any data is loaded.
+  const { session, user } = await getOptionalSession(loaderArgs.request);
+
+  if (!(await isEmbedRecipientAccessAllowed({ token, session, user }))) {
+    throw data({ type: 'embed-authentication-required', email: foundRecipient.email }, { status: 401 });
   }
 
   try {

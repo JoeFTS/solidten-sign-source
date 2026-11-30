@@ -220,3 +220,14 @@ export const emailLinkAuthorizeRateLimit = createRateLimit({
   globalMax: 50,
   window: '15m',
 });
+
+/**
+ * Solid Ten Sign (A2-26 review): the link page asks which account a link signs in when it
+ * loads. Its own budget, so a page load (or a reload) does not use the sign-in budget.
+ */
+export const emailLinkInspectRateLimit = createRateLimit({
+  action: 'auth.email-link-inspect',
+  max: 20,
+  globalMax: 100,
+  window: '15m',
+});

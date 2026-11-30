@@ -4,6 +4,7 @@ import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-
 import { unsafeGetEntireEnvelope } from '@documenso/lib/server-only/admin/get-entire-document';
 import { decryptSecondaryData } from '@documenso/lib/server-only/crypto/decrypt';
 import { findDocumentAuditLogs } from '@documenso/lib/server-only/document/find-document-audit-logs';
+import { filterAuditLogsForAudience } from '@documenso/lib/server-only/envelope-comments/st-audit-log-audience';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
@@ -57,12 +58,15 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const documentLanguage = ZSupportedLanguageCodeSchema.parse(envelope.documentMeta?.language);
 
-  const { data: auditLogs } = await findDocumentAuditLogs({
+  const { data: allAuditLogs } = await findDocumentAuditLogs({
     documentId: documentId,
     userId: envelope.userId,
     teamId: envelope.teamId,
     perPage: 100_000,
   });
+
+  // Solid Ten Sign (A2-9): only the seal job renders this page, for the signed PDF that every recipient gets.
+  const auditLogs = filterAuditLogsForAudience(allAuditLogs, 'all-recipients');
 
   const messages = await getTranslations(documentLanguage);
 

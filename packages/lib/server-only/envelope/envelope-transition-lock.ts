@@ -3,6 +3,7 @@ import { prisma } from '@documenso/prisma';
 import type { Prisma } from '@prisma/client';
 import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { checkDeclineReason } from '../../utils/signer-input-limits';
 
 /**
  * Solid Ten: one lock for every writer that can move an envelope out of PENDING.
@@ -193,6 +194,17 @@ export const rejectRecipientUnderLock = async (
   tx: TransactionClient,
   { recipientId, token, reason, now = new Date() }: { recipientId: number; token: string; reason: string; now?: Date },
 ) => {
+  // Solid Ten Sign (audit 2, A2-3): every decline route writes through here.
+  const reasonCheck = checkDeclineReason(reason);
+
+  if (!reasonCheck.ok) {
+    throw new AppError(AppErrorCode.INVALID_BODY, {
+      message: reasonCheck.reason,
+      userMessage: reasonCheck.reason,
+      statusCode: 400,
+    });
+  }
+
   const { count } = await tx.recipient.updateMany({
     where: { id: recipientId, token, signingStatus: SigningStatus.NOT_SIGNED },
     data: { signedAt: now, signingStatus: SigningStatus.REJECTED, rejectionReason: reason },

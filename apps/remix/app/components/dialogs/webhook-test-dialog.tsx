@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error';
 import { toFriendlyWebhookEventName } from '@documenso/lib/universal/webhook/to-friendly-webhook-event-name';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -62,9 +63,12 @@ export const WebhookTestDialog = ({ webhook, children }: WebhookTestDialogProps)
 
       setOpen(false);
     } catch (error) {
+      // Solid Ten (A2-14 review): show the server's reason (for example a paused webhook).
+      const appError = AppError.parseError(error);
+
       toast({
         title: t`Test webhook failed`,
-        description: t`We couldn't send the test webhook. Please try again.`,
+        description: appError.userMessage ?? t`We couldn't send the test webhook. Please try again.`,
         variant: 'destructive',
         duration: 5000,
       });

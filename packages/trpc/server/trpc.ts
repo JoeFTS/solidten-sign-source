@@ -1,5 +1,6 @@
 import { assertNotEmbedSession } from '@documenso/auth/server/lib/session/embed-session-restrictions';
 import { AppError, AppErrorCode, genericErrorCodeToTrpcErrorCodeMap } from '@documenso/lib/errors/app-error';
+import { isInputValidationError } from '@documenso/lib/errors/database-error-kind';
 import { toPublicDatabaseError } from '@documenso/lib/errors/database-errors';
 import { createServerBusyError, isTransactionTimeoutError } from '@documenso/lib/errors/server-busy';
 import {
@@ -22,6 +23,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import type { AnyZodObject } from 'zod';
 
 import { dataTransformer } from '../utils/data-transformer';
+import { assertTrpcInputShape, installBoundedZodErrorMessage } from '../utils/input-limits';
 import type { TrpcContext } from './context';
 
 // Can't import type from trpc-to-openapi because it breaks build, not sure why.
@@ -522,7 +524,9 @@ const serverBusyMiddleware = t.middleware(async ({ next }) => {
 
   // Solid Ten: a database that cannot take requests (full disk, unreachable) is a plain 503; any
   // other database error a plain 500. Never Prisma's text (DISK-L1).
-  const databaseError = result.ok ? null : toPublicDatabaseError(result.error, 'a tRPC call');
+  // Solid Ten Sign (A2-21): an input validation error (it echoes the caller's text) is never one.
+  const databaseError =
+    result.ok || isInputValidationError(result.error) ? null : toPublicDatabaseError(result.error, 'a tRPC call');
 
   if (databaseError) {
     throw databaseError;
@@ -542,7 +546,17 @@ const serverBusyMiddleware = t.middleware(async ({ next }) => {
   return result;
 });
 
-const baseProcedure = t.procedure.use(serverBusyMiddleware);
+// Solid Ten Sign (audit 2, A2-1): bound an input's shape before zod parses it, and bound the cost
+// of a zod error's message (tRPC reads it when it wraps the error).
+installBoundedZodErrorMessage();
+
+const inputShapeMiddleware = t.middleware(async ({ getRawInput, next }) => {
+  await assertTrpcInputShape(getRawInput);
+
+  return next();
+});
+
+const baseProcedure = t.procedure.use(inputShapeMiddleware).use(serverBusyMiddleware);
 
 /**
  * Routers and Procedures

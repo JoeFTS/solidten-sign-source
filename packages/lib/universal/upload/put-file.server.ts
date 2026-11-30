@@ -43,6 +43,8 @@ type PutNormalizedPdfFileOptions = {
   /** Solid Ten (AUD-5): filled in the PDF child, before normalising. */
   formValues?: Record<string, string | number | boolean> | null;
   initialData?: string;
+  /** Solid Ten Sign (A2-5, A2-7): the id for the new row (a bound upload id). */
+  documentDataId?: string;
 };
 
 /**
@@ -50,7 +52,7 @@ type PutNormalizedPdfFileOptions = {
  */
 export const putNormalizedPdfFileServerSide = async (
   file: File,
-  { initialData, ...normalizePdfOptions }: PutNormalizedPdfFileOptions = {},
+  { initialData, documentDataId, ...normalizePdfOptions }: PutNormalizedPdfFileOptions = {},
 ) => {
   const buffer = Buffer.from(await file.arrayBuffer());
 
@@ -73,6 +75,7 @@ export const putNormalizedPdfFileServerSide = async (
     type: uploadedFile.type,
     data: uploadedFile.data,
     initialData,
+    id: documentDataId,
   });
 
   return {

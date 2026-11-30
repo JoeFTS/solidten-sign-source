@@ -1,5 +1,9 @@
 import { authClient } from '@documenso/auth/client';
 import { AppError } from '@documenso/lib/errors/app-error';
+import {
+  type EmailLinkPageErrorStep,
+  getEmailLinkPageErrorStep,
+} from '@documenso/lib/server-only/auth/email-link-account-switch';
 import { Button } from '@documenso/ui/primitives/button';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
@@ -14,7 +18,7 @@ export function meta() {
   return appMetaTags(msg`Sign In`);
 }
 
-type Step = 'loading' | 'ready' | 'two-factor' | 'invalid';
+type Step = 'loading' | 'ready' | 'two-factor' | EmailLinkPageErrorStep;
 
 /**
  * Landing page for an emailed sign-in link. The token arrives in the URL fragment, is taken out of
@@ -27,6 +31,23 @@ export default function EmailLinkPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCodeWrong, setIsCodeWrong] = useState(false);
   const [useBackupCode, setUseBackupCode] = useState(false);
+  // Solid Ten Sign (A2-26): the link's account (masked) and any other account signed in here.
+  const [linkEmail, setLinkEmail] = useState<string | null>(null);
+  const [signedInEmail, setSignedInEmail] = useState<string | null>(null);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
+
+  const inspect = async (value: string) => {
+    try {
+      const result = await authClient.emailLink.inspect({ token: value });
+
+      setLinkEmail(result.linkEmail);
+      setSignedInEmail(result.signedInEmail);
+      setStep('ready');
+    } catch (err) {
+      // Solid Ten Sign (A2-26 review): only a link the server calls not valid is "does not work".
+      setStep(getEmailLinkPageErrorStep(AppError.parseError(err).code));
+    }
+  };
 
   useEffect(() => {
     const value = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token');
@@ -35,16 +56,18 @@ export default function EmailLinkPage() {
 
     if (value && /^[a-f0-9]{64}$/.test(value)) {
       setToken(value);
-      setStep('ready');
+      void inspect(value);
     } else {
       setStep('invalid');
     }
   }, []);
 
-  const onSignIn = async () => {
+  const onSignIn = async (switchAccounts = confirmSwitch) => {
     if (!token) {
       return;
     }
+
+    setConfirmSwitch(switchAccounts);
 
     setIsSubmitting(true);
     setIsCodeWrong(false);
@@ -54,16 +77,20 @@ export default function EmailLinkPage() {
         token,
         totpCode: step === 'two-factor' && !useBackupCode ? code.trim() : undefined,
         backupCode: step === 'two-factor' && useBackupCode ? code.trim() : undefined,
+        confirmSwitch: switchAccounts || undefined,
       });
     } catch (err) {
       const error = AppError.parseError(err);
 
-      if (error.code === 'TWO_FACTOR_REQUIRED') {
+      if (error.code === 'ACCOUNT_SWITCH_REQUIRED') {
+        // Another account was signed in meanwhile: show the choice.
+        await inspect(token);
+      } else if (error.code === 'TWO_FACTOR_REQUIRED') {
         setStep('two-factor');
       } else if (error.code === 'INVALID_TWO_FACTOR_CODE') {
         setIsCodeWrong(true);
       } else {
-        setStep('invalid');
+        setStep(getEmailLinkPageErrorStep(error.code));
       }
 
       setIsSubmitting(false);
@@ -85,13 +112,39 @@ export default function EmailLinkPage() {
               <Trans>Finish signing in</Trans>
             </h1>
 
-            <p className="mt-2 mb-6 text-muted-foreground text-sm">
+            <p className="mt-2 text-muted-foreground text-sm">
               <Trans>Your link is good. Select the button to sign in on this device.</Trans>
             </p>
 
-            <Button size="lg" className="w-full" loading={isSubmitting} onClick={onSignIn}>
-              <Trans>Sign in</Trans>
-            </Button>
+            {linkEmail && (
+              <p className="mt-2 text-sm" data-testid="email-link-account">
+                <Trans>This link signs you in as {linkEmail}.</Trans>
+              </p>
+            )}
+
+            {signedInEmail ? (
+              <>
+                <p className="mt-2 mb-6 text-destructive text-sm" data-testid="email-link-other-account">
+                  <Trans>
+                    You are signed in as {signedInEmail} on this browser. Switching signs you out of that account here.
+                  </Trans>
+                </p>
+
+                <Button size="lg" className="w-full" loading={isSubmitting} onClick={() => onSignIn(true)}>
+                  <Trans>Switch accounts</Trans>
+                </Button>
+
+                <Button asChild variant="secondary" size="lg" className="mt-2 w-full">
+                  <Link to="/">
+                    <Trans>Stay signed in as {signedInEmail}</Trans>
+                  </Link>
+                </Button>
+              </>
+            ) : (
+              <Button size="lg" className="mt-6 w-full" loading={isSubmitting} onClick={() => onSignIn()}>
+                <Trans>Sign in</Trans>
+              </Button>
+            )}
           </>
         )}
 
@@ -127,7 +180,13 @@ export default function EmailLinkPage() {
               </p>
             )}
 
-            <Button size="lg" className="mt-4 w-full" loading={isSubmitting} disabled={!code.trim()} onClick={onSignIn}>
+            <Button
+              size="lg"
+              className="mt-4 w-full"
+              loading={isSubmitting}
+              disabled={!code.trim()}
+              onClick={() => onSignIn()}
+            >
               <Trans>Sign in</Trans>
             </Button>
 
@@ -142,6 +201,58 @@ export default function EmailLinkPage() {
               }}
             >
               {useBackupCode ? <Trans>Use an authenticator code</Trans> : <Trans>Use a backup code</Trans>}
+            </Button>
+          </>
+        )}
+
+        {step === 'busy' && (
+          <>
+            <h1 className="font-semibold text-2xl">
+              <Trans>Too many tries</Trans>
+            </h1>
+
+            <p className="mt-2 mb-6 text-muted-foreground text-sm" data-testid="email-link-busy">
+              <Trans>
+                Your link may still work. Wait 15 minutes, then open the link from your email again. You do not need a
+                new link.
+              </Trans>
+            </p>
+          </>
+        )}
+
+        {step === 'locked' && (
+          <>
+            <h1 className="font-semibold text-2xl">
+              <Trans>This device is in use for in-person signing</Trans>
+            </h1>
+
+            <p className="mt-2 mb-6 text-muted-foreground text-sm" data-testid="email-link-locked">
+              <Trans>Open the sign-in link on another device.</Trans>
+            </p>
+          </>
+        )}
+
+        {step === 'error' && (
+          <>
+            <h1 className="font-semibold text-2xl">
+              <Trans>We could not check your link</Trans>
+            </h1>
+
+            <p className="mt-2 mb-6 text-muted-foreground text-sm" data-testid="email-link-error">
+              <Trans>Your link may still work. Try again in a moment.</Trans>
+            </p>
+
+            <Button
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                if (token) {
+                  setStep('loading');
+                  void inspect(token);
+                }
+              }}
+            >
+              <Trans>Try again</Trans>
             </Button>
           </>
         )}

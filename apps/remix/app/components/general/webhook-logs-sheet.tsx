@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error';
 import { toFriendlyWebhookEventName } from '@documenso/lib/universal/webhook/to-friendly-webhook-event-name';
 import { trpc } from '@documenso/trpc/react';
 import type { TFindWebhookCallsResponse } from '@documenso/trpc/server/webhook-router/find-webhook-calls.types';
@@ -26,8 +27,9 @@ export const WebhookLogsSheet = createCallable<WebhookLogsSheetProps, string | n
     onSuccess: () => {
       toast({ title: t`Webhook queued for resend` });
     },
-    onError: () => {
-      toast({ title: t`Something went wrong` });
+    onError: (error) => {
+      // Solid Ten (A2-14 review): show the server's reason (for example a paused webhook).
+      toast({ title: t`Something went wrong`, description: AppError.parseError(error).userMessage });
     },
   });
 

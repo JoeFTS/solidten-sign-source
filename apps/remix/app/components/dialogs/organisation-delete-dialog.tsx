@@ -109,8 +109,10 @@ export const OrganisationDeleteDialog = ({ trigger }: OrganisationDeleteDialogPr
           <DialogDescription>
             <Trans>
               You are about to delete <span className="font-semibold">{organisation.name}</span>. All data related to
-              this organisation such as teams, documents, and all other resources will be deleted. This action is
-              irreversible.
+              this organisation such as teams, drafts, templates and all other resources will be deleted. Documents out
+              for signing are cancelled, and their signers are not told. Rejected and completed documents stay open to
+              their recipients through their own links, but share links stop working. The server administrator can still
+              read them. This action is irreversible.
             </Trans>
           </DialogDescription>
         </DialogHeader>

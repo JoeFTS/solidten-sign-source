@@ -7,6 +7,16 @@ import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { logger } from '../../utils/logger';
 import { parseRetentionSettings, resolveRetentionSettings, type TRetentionSettings } from '../../utils/retention';
 import { getHighestTeamRoleInGroup } from '../../utils/teams';
+import {
+  getRetentionAdminOnlyMessage,
+  getRetentionHoldReason,
+  getRetentionMinimumDays,
+  getRetentionMinimumMessage,
+  isDeletingRetentionRule,
+  RETENTION_PURGE_MIN_DAYS,
+  RETENTION_RULE_GRACE_DAYS,
+  type RetentionHoldReason,
+} from './st-retention-rule-policy';
 
 /**
  * Solid Ten Sign (S-M3): who may set a purge rule, and when a purge may run.
@@ -16,18 +26,18 @@ import { getHighestTeamRoleInGroup } from '../../utils/teams';
  * - No purge runs until RETENTION_PURGE_GRACE_DAYS after the last recorded change of a
  *   rule that applies to the team (its own or the organisation's).
  * - Every rule change is recorded (old, new, actor) and emailed to the admins.
+ *
+ * Solid Ten Sign (A2-38): a SOFT_DELETE rule now has the same three rules (admin,
+ * 30 days, 7-day wait). See st-retention-rule-policy.ts. Turning a rule off stays
+ * with managers.
  */
 
-export const RETENTION_PURGE_MIN_DAYS = 30;
-export const RETENTION_PURGE_GRACE_DAYS = 7;
+export { RETENTION_PURGE_MIN_DAYS };
+export const RETENTION_PURGE_GRACE_DAYS = RETENTION_RULE_GRACE_DAYS;
 
 export const RETENTION_SETTING_KEY = 'retentionSettings';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 export type RetentionScope = { type: 'organisation'; organisationId: string } | { type: 'team'; teamId: number };
-
-const isPurgeRule = (rule: TRetentionSettings | null) => Boolean(rule?.enabled && rule.action === 'PURGE');
 
 export const isSameRetentionRule = (a: TRetentionSettings | null, b: TRetentionSettings | null) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -91,14 +101,12 @@ export const assertRetentionRuleChangeAllowed = async ({
   // going back to "inherit" can make the organisation's purge rule its own.
   const { before, after } = await getEffectiveRetentionRules({ scope, previous, next });
 
-  if (!after || !isPurgeRule(after) || isSameRetentionRule(before, after)) {
+  if (!isDeletingRetentionRule(after) || isSameRetentionRule(before, after)) {
     return;
   }
 
-  if (after.days < RETENTION_PURGE_MIN_DAYS) {
-    throw new AppError(AppErrorCode.INVALID_BODY, {
-      message: `A rule that deletes documents permanently must keep them at least ${RETENTION_PURGE_MIN_DAYS} days.`,
-    });
+  if (after.days < getRetentionMinimumDays(after.action)) {
+    throw new AppError(AppErrorCode.INVALID_BODY, { message: getRetentionMinimumMessage(after.action) });
   }
 
   const organisationId = await getOrganisationIdForScope(scope);
@@ -111,9 +119,7 @@ export const assertRetentionRuleChangeAllowed = async ({
     return;
   }
 
-  throw new AppError(AppErrorCode.FORBIDDEN, {
-    message: 'Only a team or organization admin can set a rule that deletes documents permanently.',
-  });
+  throw new AppError(AppErrorCode.FORBIDDEN, { message: getRetentionAdminOnlyMessage(after.action) });
 };
 
 /**
@@ -207,13 +213,11 @@ export const emailRetentionRuleChange = async (
   });
 };
 
-export type RetentionPurgeBlock = 'BELOW_MINIMUM' | 'NO_RECORDED_CHANGE' | 'GRACE_PERIOD';
+export type RetentionPurgeBlock = RetentionHoldReason;
 
 /**
- * Why a purge must not run for this team now, or null when it may.
- *
- * A rule with no recorded change (saved before changes were recorded) never purges until
- * it is saved again, so its grace period can start.
+ * Why the team's rule (PURGE or, since A2-38, SOFT_DELETE) must not act now, or null when
+ * it may. The rule itself is in `getRetentionHoldReason`.
  */
 export const getRetentionPurgeBlock = async ({
   teamId,
@@ -224,7 +228,7 @@ export const getRetentionPurgeBlock = async ({
   settings: TRetentionSettings;
   now: Date;
 }): Promise<RetentionPurgeBlock | null> => {
-  if (settings.days < RETENTION_PURGE_MIN_DAYS) {
+  if (settings.days < getRetentionMinimumDays(settings.action)) {
     return 'BELOW_MINIMUM';
   }
 
@@ -243,15 +247,7 @@ export const getRetentionPurgeBlock = async ({
     select: { createdAt: true },
   });
 
-  if (!lastChange) {
-    return 'NO_RECORDED_CHANGE';
-  }
-
-  if (now.getTime() - lastChange.createdAt.getTime() < RETENTION_PURGE_GRACE_DAYS * DAY_MS) {
-    return 'GRACE_PERIOD';
-  }
-
-  return null;
+  return getRetentionHoldReason({ settings, lastChangeAt: lastChange?.createdAt ?? null, now });
 };
 
 /**

@@ -5,6 +5,7 @@ import { editWebhook } from '@documenso/lib/server-only/webhooks/edit-webhook';
 import { getWebhookById } from '@documenso/lib/server-only/webhooks/get-webhook-by-id';
 import { getWebhooksByTeamId } from '@documenso/lib/server-only/webhooks/get-webhooks-by-team-id';
 import { triggerTestWebhook } from '@documenso/lib/server-only/webhooks/trigger-test-webhook';
+import { withWebhookCreatorAccess } from '@documenso/lib/server-only/webhooks/webhook-creator-paused';
 import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { prisma } from '@documenso/prisma';
 
@@ -32,7 +33,8 @@ export const webhookRouter = router({
       },
     });
 
-    return await getWebhooksByTeamId(ctx.teamId, ctx.user.id);
+    // Solid Ten (A2-14 review): each webhook says whether it is paused because its creator lost access.
+    return await withWebhookCreatorAccess(await getWebhooksByTeamId(ctx.teamId, ctx.user.id));
   }),
 
   getWebhookById: authenticatedProcedure.input(ZGetWebhookByIdRequestSchema).query(async ({ input, ctx }) => {
@@ -44,11 +46,15 @@ export const webhookRouter = router({
       },
     });
 
-    return await getWebhookById({
-      id,
-      userId: ctx.user.id,
-      teamId: ctx.teamId,
-    });
+    const [webhook] = await withWebhookCreatorAccess([
+      await getWebhookById({
+        id,
+        userId: ctx.user.id,
+        teamId: ctx.teamId,
+      }),
+    ]);
+
+    return webhook;
   }),
 
   createWebhook: authenticatedProcedure.input(ZCreateWebhookRequestSchema).mutation(async ({ input, ctx }) => {

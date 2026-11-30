@@ -1,16 +1,26 @@
 import { prisma } from '@documenso/prisma';
 
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
+import { filterAuditLogsForAudience, mayShowCommentBody, type TAuditLogAudience } from './st-audit-log-audience';
 
 // Kept light: the audit-log PDF and the retention purge import this.
 
 /**
  * Fill in the comment text for COMMENT_CREATED entries, for the audit-log PDF.
  * The text lives in the comment row, not in the audit data.
+ *
+ * `audience` is required (A2-9): a copy for all recipients keeps only what every
+ * recipient may read. See `filterAuditLogsForAudience`.
  */
-export const attachCommentBodiesToAuditLogs = async <T extends { type: string; data: unknown }>(auditLogs: T[]) => {
+export const attachCommentBodiesToAuditLogs = async <T extends { type: string; data: unknown }>(
+  allAuditLogs: T[],
+  audience: TAuditLogAudience,
+) => {
+  const auditLogs = filterAuditLogsForAudience(allAuditLogs, audience);
+
   const commentIds = auditLogs.flatMap((log) =>
     log.type === DOCUMENT_AUDIT_LOG_TYPE.COMMENT_CREATED &&
+    mayShowCommentBody(log, audience) &&
     typeof log.data === 'object' &&
     log.data !== null &&
     'commentId' in log.data &&
@@ -31,7 +41,12 @@ export const attachCommentBodiesToAuditLogs = async <T extends { type: string; d
   const bodies = new Map(comments.map((comment) => [comment.id, comment.body]));
 
   return auditLogs.map((log) => {
-    if (log.type !== DOCUMENT_AUDIT_LOG_TYPE.COMMENT_CREATED || typeof log.data !== 'object' || log.data === null) {
+    if (
+      log.type !== DOCUMENT_AUDIT_LOG_TYPE.COMMENT_CREATED ||
+      typeof log.data !== 'object' ||
+      log.data === null ||
+      !mayShowCommentBody(log, audience)
+    ) {
       return log;
     }
 

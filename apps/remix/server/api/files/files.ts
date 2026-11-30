@@ -3,6 +3,7 @@ import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT } from '@documenso/lib/constants/app';
 import { AppError } from '@documenso/lib/errors/app-error';
 import { isDatabaseUnavailableError, toPublicDatabaseError } from '@documenso/lib/errors/database-errors';
 import { createServerBusyError, isTransactionTimeoutError, SERVER_BUSY_CODE } from '@documenso/lib/errors/server-busy';
+import { mintUploadDocumentDataId } from '@documenso/lib/server-only/document-data/st-document-data-binding';
 import {
   presignFileTokenReachesEnvelope,
   type VerifiedPresignFileToken,
@@ -62,7 +63,10 @@ export const filesRoute = new Hono<HonoEnv>()
         );
       }
 
-      const { documentData } = await putNormalizedPdfFileServerSide(file);
+      // Solid Ten Sign (A2-5, A2-7): the id is bound to the uploader, so only they can attach it.
+      const { documentData } = await putNormalizedPdfFileServerSide(file, {
+        documentDataId: mintUploadDocumentDataId(userId),
+      });
 
       // Parsed so the response cannot drift from the shape `putPdfFile` reads
       // on the client, and so the file bytes are stripped rather than sent back.

@@ -213,7 +213,25 @@ export default function WebhookPage({ params }: Route.ComponentProps) {
             </Badge>
           </div>
         }
-        subtitle={webhook.webhookUrl}
+        subtitle={
+          // Solid Ten (A2-14 review): say why a webhook whose creator lost the manage role sends nothing.
+          webhook.enabled && !webhook.creatorCanManage ? (
+            <>
+              {webhook.webhookUrl}
+              <span
+                className="mt-2 block text-sm text-yellow-700 dark:text-yellow-500"
+                data-testid="webhook-paused-notice"
+              >
+                <Trans>
+                  This webhook is paused because the person who created it can no longer manage this team. Edit and save
+                  the webhook to take it over.
+                </Trans>
+              </span>
+            </>
+          ) : (
+            webhook.webhookUrl
+          )
+        }
       >
         <div className="flex gap-2">
           <WebhookTestDialog webhook={webhook}>

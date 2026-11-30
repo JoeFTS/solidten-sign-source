@@ -3,7 +3,6 @@ import { prisma } from '@documenso/prisma';
 import { msg } from '@lingui/core/macro';
 import { Prisma } from '@prisma/client';
 import { createElement } from 'react';
-
 import { getI18nInstance } from '../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
 import { DIRECT_TEMPLATE_RECIPIENT_EMAIL } from '../../constants/direct-templates';
@@ -34,6 +33,7 @@ import {
   getPublicFormKey,
 } from './find-public-form';
 import { publicFormCodeRequestRateLimit, publicFormCodeVerifyRateLimit } from './public-form-rate-limits';
+import { giveBackWrongCodeCheck, takeWrongCodeCheck } from './public-form-wrong-code-budget';
 
 const WRONG_CODE_ACTION = 'st.form.wrong-code';
 
@@ -259,25 +259,8 @@ const getWrongCodeKey = (identifier: string) => ({
 
 // Not built on createRateLimit on purpose: this is a lockout, not a rate limit, so it must
 // hold even where DANGEROUS_BYPASS_RATE_LIMITS turns rate limits off.
-const countWrongCodes = async (identifier: string) => {
-  const row = await prisma.rateLimit.findUnique({
-    where: { key_action_bucket: getWrongCodeKey(identifier) },
-  });
-
-  return row?.count ?? 0;
-};
-
-const recordWrongCode = async (identifier: string) => {
-  const where = getWrongCodeKey(identifier);
-
-  const row = await prisma.rateLimit.upsert({
-    where: { key_action_bucket: where },
-    create: { ...where, count: 1 },
-    update: { count: { increment: 1 } },
-  });
-
-  return row.count;
-};
+// Solid Ten Sign (A2-33): the attempt is taken atomically before the code is checked
+// (public-form-wrong-code-budget.ts).
 
 export type VerifyPublicFormCodeOptions = {
   token: string;
@@ -305,7 +288,10 @@ export const verifyPublicFormCode = async ({
 
   const identifier = getFormEmailIdentifier(form.id, email);
 
-  if ((await countWrongCodes(identifier)) >= PUBLIC_FORM_MAX_WRONG_CODES) {
+  const wrongCodeKey = getWrongCodeKey(identifier);
+  const attempt = await takeWrongCodeCheck(wrongCodeKey, PUBLIC_FORM_MAX_WRONG_CODES);
+
+  if (!attempt.taken) {
     throw new AppError('PUBLIC_FORM_CODE_LOCKED', {
       message: 'Too many wrong codes. Wait 15 minutes, then ask for a new code.',
       statusCode: 429,
@@ -327,11 +313,14 @@ export const verifyPublicFormCode = async ({
     generation > 0 &&
     (await findPublicFormCodeCounter({ key, formId: form.id, email, code, now, generation: generation - 1 })) !== null
   ) {
+    await giveBackWrongCodeCheck(wrongCodeKey);
+
     throw codeAlreadyUsed();
   }
 
   if (counter === null) {
-    const wrongCount = await recordWrongCode(identifier);
+    // The attempt taken above stays: it was a wrong code.
+    const wrongCount = attempt.count;
 
     throw new AppError('PUBLIC_FORM_CODE_INVALID', {
       message:
@@ -341,6 +330,9 @@ export const verifyPublicFormCode = async ({
       statusCode: 400,
     });
   }
+
+  // A right code is not a wrong code.
+  await giveBackWrongCodeCheck(wrongCodeKey);
 
   // Solid Ten Sign (RT1-M3): one code, one proof. The insert fails when this form, address
   // and time step were already used, also when two verifies race.

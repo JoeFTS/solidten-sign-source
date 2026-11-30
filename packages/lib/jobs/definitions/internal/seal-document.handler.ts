@@ -282,7 +282,7 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
                 documentId,
                 language: envelope.documentMeta.language,
               }).then(async (buffer) => PDF.load(buffer))
-            : generateAuditLogPdf(certificatePayload);
+            : generateAuditLogPdf({ ...certificatePayload, audience: 'all-recipients' });
 
         [certificateDoc, auditLogDoc] = await Promise.all([
           needsCertificate ? makeCertificatePdf() : null,

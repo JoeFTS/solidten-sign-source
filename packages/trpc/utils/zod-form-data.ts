@@ -9,6 +9,7 @@ import {
   APP_CONTENT_IMAGE_UPLOAD_SIZE_LIMIT,
 } from '@documenso/lib/constants/envelope-content';
 import { formatMegabyteLimit, megabytesToBytes } from '@documenso/lib/universal/unit-convertions';
+import { formDataToObject } from '@documenso/lib/utils/form-data-to-object';
 import type { ZodRawShape } from 'zod';
 import z from 'zod';
 import { zfd } from 'zod-form-data';
@@ -71,15 +72,10 @@ export const zfdContentImageFile = () => {
 export const zodFormData = <T extends ZodRawShape>(schema: T) => {
   return z.preprocess((data) => {
     if (data instanceof FormData) {
-      const formData: Record<string, unknown> = {};
-
-      for (const key of data.keys()) {
-        const values = data.getAll(key);
-
-        formData[key] = values.length > 1 ? values : values[0];
-      }
-
-      return formData;
+      // Solid Ten Sign (audit 2, A2-4): one pass over the entries (the old per-key getAll walk
+      // was quadratic in the part count), and a body with more parts than any route needs is
+      // refused before any work on it.
+      return formDataToObject(data);
     }
 
     return data;

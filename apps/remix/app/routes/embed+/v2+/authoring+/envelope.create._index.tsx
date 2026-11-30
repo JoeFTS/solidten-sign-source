@@ -47,7 +47,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
   }
 
   // We also know that the token is valid, but we need the userId + teamId
-  const result = await verifyEmbeddingPresignToken({ token }).catch(() => null);
+  const result = await verifyEmbeddingPresignToken({ token, requireUnscoped: true }).catch(() => null);
 
   if (!result) {
     throw new Response('Invalid token', { status: 404 });

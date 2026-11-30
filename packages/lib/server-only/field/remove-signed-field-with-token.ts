@@ -72,7 +72,12 @@ export const removeSignedFieldWithToken = async ({
 
   await prisma.$transaction(async (tx) => {
     // Solid Ten Sign (AUD-C2): under the envelope lock, both recipients must still be NOT_SIGNED.
-    await lockEnvelopeForFieldWrite(tx, { envelopeId: envelope.id, recipientIds: [recipient.id, field.recipientId] });
+    await lockEnvelopeForFieldWrite(tx, {
+      envelopeId: envelope.id,
+      recipientIds: [recipient.id, field.recipientId],
+      token,
+      fieldId: field.id,
+    });
 
     await tx.field.update({
       where: {

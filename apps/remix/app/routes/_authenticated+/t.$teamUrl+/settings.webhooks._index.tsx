@@ -58,11 +58,21 @@ export default function WebhookPage() {
       },
       {
         header: t`Status`,
-        cell: ({ row }) => (
-          <Badge variant={row.original.enabled ? 'default' : 'neutral'} size="small">
-            {row.original.enabled ? <Trans>Enabled</Trans> : <Trans>Disabled</Trans>}
-          </Badge>
-        ),
+        cell: ({ row }) =>
+          // Solid Ten (A2-14 review): a webhook whose creator lost the manage role is paused.
+          row.original.enabled && !row.original.creatorCanManage ? (
+            <Badge
+              variant="warning"
+              size="small"
+              title={t`Paused: the person who created this webhook can no longer manage this team. Edit and save it to take it over.`}
+            >
+              <Trans>Paused</Trans>
+            </Badge>
+          ) : (
+            <Badge variant={row.original.enabled ? 'default' : 'neutral'} size="small">
+              {row.original.enabled ? <Trans>Enabled</Trans> : <Trans>Disabled</Trans>}
+            </Badge>
+          ),
       },
       {
         header: t`Listening to`,

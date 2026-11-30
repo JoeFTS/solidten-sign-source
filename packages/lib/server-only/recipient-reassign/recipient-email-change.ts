@@ -1,8 +1,9 @@
 import { prisma } from '@documenso/prisma';
 import type { Prisma, Recipient } from '@prisma/client';
-import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
+import { DocumentStatus, EnvelopeType } from '@prisma/client';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
 import { deleteStoredFieldFiles, type StoredFieldFile } from '../field-file/remove-field-files-in-transaction';
+import { isRecipientEmailHandover, shouldNotifyPreviousOfHandover } from './is-email-handover';
 import { notifyRecipientReassigned } from './notify-recipient-reassigned';
 import {
   applyRecipientHandoverInTransaction,
@@ -39,10 +40,10 @@ export const prepareRecipientEmailChanges = async ({
 }) => {
   const isSentDocument = envelope.type === EnvelopeType.DOCUMENT && envelope.status === DocumentStatus.PENDING;
 
+  // Solid Ten Sign (audit 2, A2-11): every role, CC included.
   const emailChanges = isSentDocument
-    ? changes.filter(
-        ({ previous, newEmail }) =>
-          previous.role !== RecipientRole.CC && previous.email.toLowerCase() !== newEmail.trim().toLowerCase(),
+    ? changes.filter(({ previous, newEmail }) =>
+        isRecipientEmailHandover({ status: envelope.status, previousEmail: previous.email, newEmail }),
       )
     : [];
 
@@ -112,6 +113,7 @@ export const prepareRecipientEmailChanges = async ({
           previous: { email: previous.email, name: previous.name, sendStatus: previous.sendStatus },
           isSelfReassigned: false,
           requestMetadata: metadata.requestMetadata,
+          shouldNotifyPrevious: shouldNotifyPreviousOfHandover(previous.role),
         });
       }
     },

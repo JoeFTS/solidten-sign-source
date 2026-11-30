@@ -57,6 +57,7 @@ import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { findNumberFieldMetaProblem } from '../../utils/number-field-meta-check';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
+import { assertCallerMayUseDocumentData } from '../document-data/st-document-data-binding';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { incrementDocumentId } from '../envelope/increment-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
@@ -387,6 +388,13 @@ export const createDocumentFromTemplate = async ({
     throw new AppError(AppErrorCode.NOT_FOUND, {
       message: 'Template not found',
     });
+  }
+
+  // Solid Ten Sign (A2-5): a custom file is the template's own, or one the caller may use.
+  for (const custom of customDocumentData) {
+    if (!template.envelopeItems.some((item) => item.documentDataId === custom.documentDataId)) {
+      await assertCallerMayUseDocumentData({ documentDataId: custom.documentDataId, userId, teamId, mode: 'copy' });
+    }
   }
 
   if (folderId) {

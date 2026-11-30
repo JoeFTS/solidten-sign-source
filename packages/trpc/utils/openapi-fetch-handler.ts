@@ -1,6 +1,8 @@
 import type { ServerResponse } from 'node:http';
+import { searchParamsToLists } from '@documenso/lib/utils/form-data-to-object';
 import { TRPCError } from '@trpc/server';
 import type { FetchHandlerOptions } from '@trpc/server/adapters/fetch';
+import { getRequestInfo } from '@trpc/server/unstable-core-do-not-import';
 import { createOpenApiNodeHttpHandler, type OpenApiRouter } from 'trpc-to-openapi';
 
 const CONTENT_TYPE_JSON = 'application/json';
@@ -8,15 +10,8 @@ const CONTENT_TYPE_URLENCODED = 'application/x-www-form-urlencoded';
 const CONTENT_TYPE_MULTIPART = 'multipart/form-data';
 
 const getUrlEncodedBody = async (req: Request) => {
-  const params = new URLSearchParams(await req.text());
-
-  const data: Record<string, unknown> = {};
-
-  for (const key of params.keys()) {
-    data[key] = params.getAll(key);
-  }
-
-  return data;
+  // Solid Ten Sign (audit 2, A2-4): one pass (a per-key getAll walk is quadratic in the count).
+  return searchParamsToLists(new URLSearchParams(await req.text()));
 };
 
 const getMultipartBody = async (req: Request) => {
@@ -145,6 +140,47 @@ const createRequestProxy = async (req: Request, url?: string) => {
   });
 };
 
+const REQUEST_INFO_ERROR_STATUS: Partial<Record<TRPCError['code'], number>> = {
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  METHOD_NOT_SUPPORTED: 405,
+  PARSE_ERROR: 400,
+  BAD_REQUEST: 400,
+};
+
+/**
+ * Runs tRPC's `getRequestInfo` with the arguments `trpc-to-openapi` gives it. Returns the error
+ * response when it fails, and null when the request can go to the library handler.
+ */
+const getRequestInfoError = async (req: Request, url: URL, router: OpenApiRouter): Promise<Response | null> => {
+  try {
+    await getRequestInfo({
+      req,
+      path: decodeURIComponent(url.pathname.replace(/^\/+|\/+$/g, '')),
+      router,
+      searchParams: url.searchParams,
+      headers: req.headers,
+      url,
+    });
+
+    return null;
+  } catch (err) {
+    const code = err instanceof TRPCError ? err.code : 'BAD_REQUEST';
+    const status = REQUEST_INFO_ERROR_STATUS[code] ?? 400;
+
+    const message =
+      status === 415
+        ? 'Unsupported content type. Send application/json or multipart/form-data.'
+        : status === 405
+          ? 'Method not supported for this content type.'
+          : 'The request could not be read.';
+
+    return new Response(JSON.stringify({ message, code: status === 415 ? 'UNSUPPORTED_MEDIA_TYPE' : code }), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+};
+
 export type CreateOpenApiFetchHandlerOptions<TRouter extends OpenApiRouter> = Omit<
   FetchHandlerOptions<TRouter>,
   'batching'
@@ -159,6 +195,18 @@ export const createOpenApiFetchHandler = async <TRouter extends OpenApiRouter>(
   const resHeaders = new Headers();
   const url = new URL(opts.req.url.replace(opts.endpoint, ''));
   const req: Request = await createRequestProxy(opts.req, url.toString());
+
+  // Solid Ten Sign (final31 test, T1): `trpc-to-openapi` calls tRPC's async `getRequestInfo`
+  // without awaiting it. When that call rejects (a content type tRPC does not know, such as
+  // application/x-www-form-urlencoded or text/plain, a POST without a content type, a broken
+  // `connectionParams` query value), the rejection is unhandled and Node ends the process: one
+  // anonymous request stopped the app. Make the same call here first, awaited. It reads no body.
+  // When it rejects, answer the error and do not start the library handler at all.
+  const requestInfoError = await getRequestInfoError(req, url, opts.router);
+
+  if (requestInfoError) {
+    return requestInfoError;
+  }
 
   // @ts-expect-error Inherited from original fetch handler in `trpc-to-openapi`
   const openApiHttpHandler = createOpenApiNodeHttpHandler(opts);

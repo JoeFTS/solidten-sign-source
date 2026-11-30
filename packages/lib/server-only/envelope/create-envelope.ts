@@ -41,7 +41,9 @@ import { createDocumentAuthOptions, createRecipientAuthOptions } from '../../uti
 import { assertEnvelopeContentSaveWithinLimits } from '../../utils/envelope-content';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertActionAuthAllowed } from '../auth/assert-action-auth-allowed';
+import { assertCallerMayUseDocumentData } from '../document-data/st-document-data-binding';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
+import { assertFieldCountWithinLimit, countPlaceholderFields } from '../field/field-count-limit';
 import { assertFieldLogicAllowed, toFieldLogicDefinitions } from '../field-logic/assert-field-logic';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { assertAssistantSigningOrderValid } from '../recipient/assert-assistant-signing-order';
@@ -88,6 +90,11 @@ export type CreateEnvelopeOptions = {
   userId: number;
   teamId: number;
   normalizePdf?: boolean;
+  /**
+   * Solid Ten Sign (A2-7): the envelope item ids come from the request body (embedding create).
+   * Each one must be an unattached upload of this caller.
+   */
+  documentDataFromCaller?: boolean;
   internalVersion: 1 | 2;
   data: {
     type: EnvelopeType;
@@ -144,6 +151,7 @@ export const createEnvelope = async ({
   userId,
   teamId,
   normalizePdf,
+  documentDataFromCaller = false,
   data,
   attachments,
   meta,
@@ -155,6 +163,12 @@ export const createEnvelope = async ({
   // funnels through here (document.create, envelope.use, template create,
   // embedding template/document create, API v1) and the seed/job paths.
   await assertUserNotDisabledById({ userId });
+
+  if (documentDataFromCaller) {
+    for (const item of data.envelopeItems) {
+      await assertCallerMayUseDocumentData({ documentDataId: item.documentDataId, userId, teamId, mode: 'link' });
+    }
+  }
 
   const {
     type,
@@ -331,6 +345,13 @@ export const createEnvelope = async ({
   });
 
   const recipientsToCreate = assignOmittedRecipientSigningOrders({ recipients: requestedRecipients });
+
+  // Solid Ten Sign (A2-30): the fields sent with the recipients, plus the fields made from PDF
+  // placeholders (A2-30 review).
+  assertFieldCountWithinLimit(
+    recipientsToCreate.reduce((total, recipient) => total + (recipient.fields?.length ?? 0), 0) +
+      countPlaceholderFields(envelopeItems),
+  );
 
   const visibility = visibilityOverride || settings.documentVisibility;
 

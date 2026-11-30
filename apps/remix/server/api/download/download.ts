@@ -205,6 +205,7 @@ export const downloadRoute = new Hono<HonoEnv>()
           envelopeItems: envelope.envelopeItems.map((item) => item.title),
           pageWidth: PDF_SIZE_A4_72PPI.width,
           pageHeight: PDF_SIZE_A4_72PPI.height,
+          audience: 'team',
         });
 
         const result = await auditLogPdf.save();

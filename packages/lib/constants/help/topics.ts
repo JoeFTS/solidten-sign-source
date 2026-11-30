@@ -1242,7 +1242,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       { text: msg`Tick "Also rejected documents" or "Also canceled documents" if you want.` },
       {
         text: msg`Select "Save changes".`,
-        tip: msg`Drafts, documents that wait for signatures and templates are never touched. On our server, automatic deletion runs in a test mode for now: it records what it would delete and deletes nothing.`,
+        tip: msg`Only a team or organization admin can turn a rule on or change it. A rule keeps documents at least 30 days and starts 7 days after it is saved. Drafts, documents that wait for signatures and templates are never touched. On our server, automatic deletion runs in a test mode for now: it records what it would delete and deletes nothing.`,
       },
     ],
     related: ['document-lifecycle', 'delete-a-document'],

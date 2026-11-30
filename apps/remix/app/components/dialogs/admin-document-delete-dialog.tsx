@@ -67,7 +67,11 @@ export const AdminDocumentDeleteDialog = ({ envelopeId }: AdminDocumentDeleteDia
               <Trans>Delete Document</Trans>
             </AlertTitle>
             <AlertDescription className="mr-2">
-              <Trans>Delete the document. This action is irreversible so proceed with caution.</Trans>
+              <Trans>
+                Delete the document in any status, completed documents included. Its files and its whole audit log are
+                erased; only a record that something was deleted is kept, and the recipients' links stop working. This
+                action is irreversible so proceed with caution.
+              </Trans>
             </AlertDescription>
           </div>
 

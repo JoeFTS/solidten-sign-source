@@ -1,3 +1,4 @@
+import { toBrowserSessionView } from '@documenso/lib/server-only/in-person/in-person-session-view';
 import { Hono } from 'hono';
 import superjson from 'superjson';
 
@@ -6,7 +7,8 @@ import { getActiveSessions, getOptionalSession } from '../lib/utils/get-session'
 
 export const sessionRoute = new Hono()
   .get('/session', async (c) => {
-    const session: SessionValidationResult = await getOptionalSession(c);
+    // Solid Ten Sign (A2-18): a device locked to in-person signing never reads the host's record.
+    const session: SessionValidationResult = await toBrowserSessionView(await getOptionalSession(c));
 
     return c.json(session);
   })
@@ -16,7 +18,7 @@ export const sessionRoute = new Hono()
     return c.json(superjson.serialize({ sessions }));
   })
   .get('/session-json', async (c) => {
-    const session: SessionValidationResult = await getOptionalSession(c);
+    const session: SessionValidationResult = await toBrowserSessionView(await getOptionalSession(c));
 
     return c.json(superjson.serialize(session));
   });

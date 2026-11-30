@@ -1,7 +1,13 @@
+import { authClient } from '@documenso/auth/client';
+import { useSession } from '@documenso/lib/client-only/providers/session';
+import { formatPath } from '@documenso/lib/constants/app';
+import { SIGN_IN_AGAIN_TO_CHANGE_SIGN_IN_CODE } from '@documenso/lib/constants/credential-step-up';
+import { getApiTokenStepUpMessage } from '@documenso/lib/constants/credential-step-up-messages';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { trpc } from '@documenso/trpc/react';
 import { ZCreateApiTokenRequestSchema } from '@documenso/trpc/server/api-token-router/create-api-token.types';
 import { CopyTextButton } from '@documenso/ui/components/common/copy-text-button';
+import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Button } from '@documenso/ui/primitives/button';
 import {
   Dialog,
@@ -50,6 +56,7 @@ export const EXPIRATION_DATES = {
 const ZCreateTokenFormSchema = ZCreateApiTokenRequestSchema.pick({
   tokenName: true,
   expirationDate: true,
+  twoFactorCode: true,
 });
 
 type TCreateTokenFormSchema = z.infer<typeof ZCreateTokenFormSchema>;
@@ -63,35 +70,51 @@ export const TokenCreateDialog = ({ trigger, ...props }: TokenCreateDialogProps)
   const { toast } = useToast();
 
   const team = useCurrentTeam();
+  const { user } = useSession();
 
   const [open, setOpen] = useState(false);
   const [createdToken, setCreatedToken] = useState<string | null>(null);
+  // Solid Ten Sign (A2-16 review): the sign-in is too old; the dialog offers to sign in again.
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   const form = useForm<TCreateTokenFormSchema>({
     resolver: zodResolver(ZCreateTokenFormSchema),
     defaultValues: {
       tokenName: '',
       expirationDate: 'THREE_MONTHS',
+      twoFactorCode: '',
     },
   });
 
   const { mutateAsync: createToken } = trpc.apiToken.create.useMutation();
 
-  const onSubmit = async ({ tokenName, expirationDate }: TCreateTokenFormSchema) => {
+  const onSubmit = async ({ tokenName, expirationDate, twoFactorCode }: TCreateTokenFormSchema) => {
     try {
       const { token } = await createToken({
         teamId: team.id,
         tokenName,
         expirationDate: expirationDate === NEVER_EXPIRE ? null : expirationDate,
+        twoFactorCode: user.twoFactorEnabled ? twoFactorCode : undefined,
       });
 
       setCreatedToken(token);
     } catch (err) {
       const error = AppError.parseError(err);
 
-      const errorMessage = match(error.code)
-        .with(AppErrorCode.UNAUTHORIZED, () => msg`You do not have permission to create a token for this team.`)
-        .otherwise(() => msg`Something went wrong. Please try again later.`);
+      // Solid Ten Sign (A2-16): a token needs a recent sign-in and the 2FA code.
+      if (error.code === SIGN_IN_AGAIN_TO_CHANGE_SIGN_IN_CODE) {
+        setNeedsSignIn(true);
+
+        return;
+      }
+
+      const stepUpMessage = getApiTokenStepUpMessage(error.code);
+
+      const errorMessage =
+        stepUpMessage ??
+        match(error.code)
+          .with(AppErrorCode.UNAUTHORIZED, () => msg`You do not have permission to create a token for this team.`)
+          .otherwise(() => msg`Something went wrong. Please try again later.`);
 
       toast({
         title: _(msg`An error occurred`),
@@ -106,6 +129,7 @@ export const TokenCreateDialog = ({ trigger, ...props }: TokenCreateDialogProps)
     if (open) {
       form.reset();
       setCreatedToken(null);
+      setNeedsSignIn(false);
     }
   }, [open, form]);
 
@@ -171,7 +195,11 @@ export const TokenCreateDialog = ({ trigger, ...props }: TokenCreateDialogProps)
               </DialogTitle>
 
               <DialogDescription>
-                <Trans>Use API tokens to authenticate with the Solid Ten Sign API.</Trans>
+                <Trans>Use API tokens to authenticate with the Solid Ten Sign API.</Trans>{' '}
+                <Trans>
+                  A token keeps working after you sign out or change your password. Delete it here when it is no longer
+                  needed.
+                </Trans>
               </DialogDescription>
             </DialogHeader>
 
@@ -229,6 +257,55 @@ export const TokenCreateDialog = ({ trigger, ...props }: TokenCreateDialogProps)
                       </FormItem>
                     )}
                   />
+
+                  {user.twoFactorEnabled && (
+                    <FormField
+                      control={form.control}
+                      name="twoFactorCode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel required>
+                            <Trans>Authenticator or backup code</Trans>
+                          </FormLabel>
+
+                          <FormControl>
+                            <Input className="bg-background" autoComplete="one-time-code" {...field} />
+                          </FormControl>
+
+                          <FormDescription>
+                            <Trans>The 6-digit code from your authenticator app, or one of your backup codes.</Trans>
+                          </FormDescription>
+
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  {needsSignIn && (
+                    <Alert variant="destructive" data-testid="token-create-sign-in-again">
+                      <AlertDescription>
+                        <Trans>
+                          For your security, sign in again to create an API token. Then create it within 10 minutes.
+                        </Trans>
+                      </AlertDescription>
+
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="mt-3"
+                        onClick={() =>
+                          void authClient.signOut({
+                            redirectPath: formatPath(
+                              `/signin?returnTo=${encodeURIComponent(window.location.pathname)}`,
+                            ),
+                          })
+                        }
+                      >
+                        <Trans>Sign out and sign in again</Trans>
+                      </Button>
+                    </Alert>
+                  )}
 
                   <DialogFooter>
                     <Button type="button" variant="secondary" onClick={() => setOpen(false)}>

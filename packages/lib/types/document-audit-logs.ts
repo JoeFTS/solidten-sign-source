@@ -861,6 +861,8 @@ export const ZDocumentAuditLogEventRecipientExpiredSchema = z.object({
     recipientEmail: z.string(),
     recipientName: z.string(),
     recipientId: z.number(),
+    // Solid Ten Sign (A2-32): the deadline that passed (ISO). Older entries do not have it.
+    expiredDeadline: z.string().optional(),
   }),
 });
 

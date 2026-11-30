@@ -22,7 +22,9 @@ import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-log
 import type { TInPersonHostMarker } from '../../types/solidten-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
 import { formatInPersonHost } from '../../utils/in-person-audit';
+import { capCertificateText, NAME_FIELD_MAX_LENGTH, TYPED_SIGNATURE_MAX_LENGTH } from '../../utils/signer-input-limits';
 import { getFirstSigningLinkDelivery, getSigningLinkChannel } from '../../utils/sms/certificate';
+import { loadStoredSignatureImage } from './assert-signature-image';
 import { ensureFontLibrary } from './helpers';
 
 type ColumnWidths = [number, number, number];
@@ -136,7 +138,8 @@ const renderLabelAndText = (options: RenderLabelAndTextOptions) => {
     y: 0,
     width: width - label.width(),
     fontFamily: 'Inter',
-    text: options.text,
+    // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process (decline reason).
+    text: capCertificateText(options.text),
     fill: valueFill,
     wrap: 'char',
     fontSize: textSm,
@@ -228,7 +231,7 @@ const renderColumnOne = (options: RenderColumnOptions) => {
   if (recipient.name) {
     const nameText = new Konva.Text({
       y: 0,
-      text: recipient.name,
+      text: capCertificateText(recipient.name, NAME_FIELD_MAX_LENGTH),
       fontSize: textBase,
       ...textFontStyling,
       fontStyle: fontMedium,
@@ -292,12 +295,16 @@ const renderColumnTwo = (options: RenderColumnOptions) => {
     const maxSignatureWidth = 100;
 
     // Signature content
-    if (recipient.signatureField?.signature?.signatureImageAsBase64) {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      const img = new SkiaImage(
-        recipient.signatureField?.signature?.signatureImageAsBase64,
-      ) as unknown as HTMLImageElement;
+    // Solid Ten Sign (audit 2, A2-2/A2-41): a stored image out of bounds or undecodable is not
+    // drawn; the signer's name in the signature font stands in, so the seal still completes.
+    const storedImage = recipient.signatureField?.signature?.signatureImageAsBase64;
+    const img = storedImage ? loadStoredSignatureImage(storedImage) : null;
+    const typedSignatureText = capCertificateText(
+      recipient.signatureField?.signature?.typedSignature || (storedImage && !img ? recipient.name : ''),
+      TYPED_SIGNATURE_MAX_LENGTH,
+    );
 
+    if (img) {
       const signatureImage = new Konva.Image({
         image: img,
         x: 4,
@@ -307,12 +314,12 @@ const renderColumnTwo = (options: RenderColumnOptions) => {
       });
 
       signatureContainer.add(signatureImage);
-    } else if (recipient.signatureField?.signature?.typedSignature) {
+    } else if (typedSignatureText) {
       const typedSig = new Konva.Text({
         x: 2,
-        text: recipient.signatureField?.signature?.typedSignature,
+        text: typedSignatureText,
         padding: 4,
-        fontFamily: getSignatureFontFamily(recipient.signatureField?.signature?.typedSignature),
+        fontFamily: getSignatureFontFamily(typedSignatureText),
         fontSize: 16,
         align: 'center',
         verticalAlign: 'middle',

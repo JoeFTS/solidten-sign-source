@@ -1,3 +1,4 @@
+import { AppError } from '@documenso/lib/errors/app-error';
 import { TWO_FACTOR_EMAIL_EXPIRATION_MINUTES } from '@documenso/lib/server-only/2fa/email/constants';
 import { send2FATokenEmail } from '@documenso/lib/server-only/2fa/email/send-2fa-token-email';
 import { assertRateLimit } from '@documenso/lib/server-only/rate-limit/rate-limit-middleware';
@@ -95,6 +96,11 @@ export const accessAuthRequest2FAEmailRoute = procedure
       console.error('Error sending access auth 2FA email:', error);
 
       if (error instanceof TRPCError) {
+        throw error;
+      }
+
+      // Solid Ten Sign (A2-6): a refused request (rate limit) is a 429, not a 500.
+      if (error instanceof AppError) {
         throw error;
       }
 

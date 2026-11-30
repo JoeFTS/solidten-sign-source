@@ -21,6 +21,7 @@ import { assertCompatibleRecipientGrouping } from '../signature-level/assert-com
 import { assertCompatibleRecipientRole } from '../signature-level/assert-compatible-recipient-role';
 import { assertAssistantRolesAllowedOnEnvelope } from './assert-assistant-signing-order';
 import { assertRecipientChangeAllowed, keepsRecipientStatus } from './assert-recipient-change-allowed';
+import { isSealDueAfterRecipientChange, queueSealAfterRecipientChange } from './seal-after-recipient-change';
 
 export interface UpdateEnvelopeRecipientsOptions {
   userId: number;
@@ -158,7 +159,7 @@ export const updateEnvelopeRecipients = async ({
     })),
   });
 
-  const updatedRecipients = await prisma.$transaction(async (tx) => {
+  const { updatedRecipients, isSealDue } = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
 
     // Solid Ten Sign (FS2-C1): lock, and refuse when a recipient being edited signed, declined
@@ -169,7 +170,7 @@ export const updateEnvelopeRecipients = async ({
       recipientsToUpdate.map(({ originalRecipient }) => originalRecipient),
     );
 
-    return await Promise.all(
+    const updated = await Promise.all(
       recipientsToUpdate.map(async ({ originalRecipient, updateData }) => {
         let authOptions = ZRecipientAuthOptionsSchema.parse(originalRecipient.authOptions);
 
@@ -259,9 +260,17 @@ export const updateEnvelopeRecipients = async ({
         return updatedRecipient;
       }),
     );
+
+    // Solid Ten Sign (audit 2, A2-34): turning the last pending signer into a CC leaves the rest
+    // signed.
+    return { updatedRecipients: updated, isSealDue: await isSealDueAfterRecipientChange(tx, envelope) };
   });
 
   await emailChanges.notify(requestMetadata);
+
+  if (isSealDue) {
+    await queueSealAfterRecipientChange({ envelope, requestMetadata: requestMetadata.requestMetadata });
+  }
 
   return {
     recipients: updatedRecipients.map((recipient) => ({

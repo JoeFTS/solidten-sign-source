@@ -24,8 +24,11 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapFieldToLegacyField } from '../../utils/fields';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
+import { lockEnvelopeForRecipientChange } from '../envelope/envelope-transition-lock';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertFieldLogicAllowed, toFieldLogicDefinitions } from '../field-logic/assert-field-logic';
+import { assertBulkFieldSaveAllowed } from './assert-bulk-field-save-allowed';
+import { assertFieldSaveWithinLimit } from './field-count-limit';
 
 export interface SetFieldsForDocumentOptions {
   userId: number;
@@ -84,6 +87,22 @@ export const setFieldsForDocument = async ({
     (existingField) => !fields.find((field) => field.id === existingField.id),
   );
 
+  // Solid Ten Sign (audit 2, A2-12): judge each existing field by its own stored recipient.
+  assertBulkFieldSaveAllowed({
+    existingFields,
+    recipients: envelope.recipients,
+    requestedFields: fields,
+    hasFieldBeenChanged,
+  });
+
+  // Solid Ten Sign (A2-30): a save replaces the envelope's fields with this list. An oversized
+  // envelope may only shrink, at most MAX_FIELDS_PER_ENVELOPE removed per save (A2-30 review).
+  assertFieldSaveWithinLimit({
+    existingCount: existingFields.length,
+    nextCount: fields.length,
+    removedCount: removedFields.length,
+  });
+
   const linkedFields = fields.map((field) => {
     const existing = existingFields.find((existingField) => existingField.id === field.id);
 
@@ -137,7 +156,18 @@ export const setFieldsForDocument = async ({
   });
 
   const persistedFields = await prisma.$transaction(async (tx) => {
-    return await Promise.all(
+    // Solid Ten Sign (audit 2, A2-12): take the lock a signer's field write takes, and check
+    // again on the fields and recipients as they are now. The removal runs in this transaction.
+    await lockEnvelopeForRecipientChange(tx, envelope.id);
+
+    assertBulkFieldSaveAllowed({
+      existingFields: await tx.field.findMany({ where: { envelopeId: envelope.id } }),
+      recipients: await tx.recipient.findMany({ where: { envelopeId: envelope.id } }),
+      requestedFields: fields,
+      hasFieldBeenChanged,
+    });
+
+    const upsertedFields = await Promise.all(
       linkedFields.map(async (field) => {
         const fieldSignerEmail = field._recipient.email.toLowerCase();
 
@@ -300,10 +330,8 @@ export const setFieldsForDocument = async ({
         };
       }),
     );
-  });
 
-  if (removedFields.length > 0) {
-    await prisma.$transaction(async (tx) => {
+    if (removedFields.length > 0) {
       await tx.field.deleteMany({
         where: {
           id: {
@@ -327,8 +355,10 @@ export const setFieldsForDocument = async ({
           }),
         ),
       });
-    });
-  }
+    }
+
+    return upsertedFields;
+  });
 
   // Filter out fields that have been removed or have been updated.
   const mappedFilteredFields = existingFields

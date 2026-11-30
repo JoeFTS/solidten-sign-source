@@ -24,9 +24,11 @@ import {
   getRecipientCommentThreadKey,
   getRecipientVisibleThreadKeys,
   normaliseCommentBody,
+  RECIPIENT_EXPIRED_COMMENTS_MESSAGE,
   resolveEnvelopeCommentSettings,
   SHARED_COMMENT_THREAD_KEY,
 } from '../../utils/envelope-comments';
+import { assertRecipientNotExpired, isRecipientExpired } from '../../utils/recipients';
 import { isRecipientAuthorized } from '../document/is-recipient-authorized';
 import { getTeamSettings } from '../team/get-team-settings';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
@@ -147,6 +149,20 @@ export const getCommentsForRecipient = async ({ token, userId }: { token: string
   }
 
   const closedReason = getCommentsClosedReason(envelope);
+
+  // Solid Ten Sign (A2-22): an expired link is closed like the signing routes, and reads no thread.
+  // The deadline binds only a recipient who has not completed: a signer who signed before it keeps
+  // reading their (closed) thread, as before (A2-22 review).
+  if (recipient.signingStatus === SigningStatus.NOT_SIGNED && isRecipientExpired(recipient)) {
+    return {
+      enabled: true as const,
+      sharedThread: settings.sharedThread,
+      isClosed: true,
+      closedMessage: RECIPIENT_EXPIRED_COMMENTS_MESSAGE,
+      maxLength: COMMENT_MAX_LENGTH,
+      comments: [],
+    };
+  }
 
   const threads = await prisma.envelopeCommentThread.findMany({
     where: {
@@ -314,6 +330,9 @@ export const postRecipientComment = async ({
     throw new AppError(AppErrorCode.INVALID_REQUEST, { message: 'You have already finished with this document.' });
   }
 
+  // Solid Ten Sign (A2-22): the same expiry rule as field sign, complete and decline.
+  assertRecipientNotExpired(recipient);
+
   const body = assertBody(rawBody);
 
   const thread = settings.sharedThread
@@ -443,8 +462,11 @@ export const postTeamComment = async ({
     },
   });
 
+  // An expired link cannot read the reply (A2-22), so no reply notice goes to it.
   const readers = recipients.filter(
-    (recipient) => thread.key === SHARED_COMMENT_THREAD_KEY || getRecipientCommentThreadKey(recipient) === thread.key,
+    (recipient) =>
+      !isRecipientExpired(recipient) &&
+      (thread.key === SHARED_COMMENT_THREAD_KEY || getRecipientCommentThreadKey(recipient) === thread.key),
   );
 
   for (const recipient of readers) {

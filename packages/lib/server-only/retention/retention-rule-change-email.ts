@@ -104,7 +104,7 @@ export const emailAdminsAboutRuleChange = async ({
       i18n._(msg`${who} changed the rule for deleting finished documents.`),
       i18n._(describeRule(next)),
       i18n._(
-        msg`A rule that deletes documents permanently starts ${graceDays} days after it is changed. If you did not expect this change, review the settings now.`,
+        msg`A rule that deletes documents starts ${graceDays} days after it is changed. If you did not expect this change, review the settings now.`,
       ),
     ],
     assetBaseUrl: NEXT_PUBLIC_WEBAPP_URL(),

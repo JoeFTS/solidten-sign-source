@@ -2,7 +2,6 @@ import { prisma } from '@documenso/prisma';
 import type { Prisma } from '@prisma/client';
 import { DocumentDataType, WebhookTriggerEvents } from '@prisma/client';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
-import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { deleteFile } from '../../universal/upload/delete-file';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
@@ -19,6 +18,7 @@ import { getEnvelopeFieldFileDataContentIds } from '../field-file/field-file-acc
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 import { purgeEnvelopeCopies } from './purge-envelope-copies';
 import { buildPurgeRecordData } from './purge-record';
+import { buildPurgeWebhookData } from './purge-webhook-payload';
 import { getRetentionPurgeBlock } from './retention-governance';
 import { getTeamRetentionSettings, isRetentionDryRun } from './retention-rules';
 
@@ -66,14 +66,15 @@ export const applyRetentionToEnvelope = async ({
     return { result: 'SKIPPED', reason: 'Not eligible under the current rule' };
   }
 
-  // Solid Ten Sign (S-M3): no purge below the minimum or inside the grace period after a change.
-  const purgeBlock =
-    settings.action === 'PURGE' ? await getRetentionPurgeBlock({ teamId: envelope.teamId, settings, now }) : null;
+  // Solid Ten Sign (S-M3, A2-38): no purge or soft delete below the minimum or inside the grace period.
+  const purgeBlock = await getRetentionPurgeBlock({ teamId: envelope.teamId, settings, now });
 
   if (purgeBlock) {
-    logger.info({ msg: '[RETENTION] Purge held back', envelopeId: envelope.id, teamId: envelope.teamId, purgeBlock });
+    const what = settings.action === 'PURGE' ? 'Purge' : 'Soft delete';
 
-    return { result: 'SKIPPED', reason: `Purge held back: ${purgeBlock}` };
+    logger.info({ msg: `[RETENTION] ${what} held back`, envelopeId: envelope.id, teamId: envelope.teamId, purgeBlock });
+
+    return { result: 'SKIPPED', reason: `${what} held back: ${purgeBlock}` };
   }
 
   if (dryRun) {
@@ -176,8 +177,8 @@ const purgeEnvelope = async ({
     return { result: 'SKIPPED', reason: 'Envelope not found' };
   }
 
-  // Captured before the rows go, so the webhook can describe what was purged.
-  const webhookPayload = ZWebhookDocumentSchema.parse(mapEnvelopeToWebhookDocumentPayload(envelope));
+  // Solid Ten (A2-39): the DOCUMENT_PURGED webhook carries the kept purge record only.
+  const purged: { record?: ReturnType<typeof buildPurgeRecordData> } = {};
 
   const documentDataIds = await findPurgeableDocumentDataIds(envelope);
 
@@ -203,25 +204,29 @@ const purgeEnvelope = async ({
       // (DocumentAuditLog.envelope is SET NULL). Same transaction: a failed purge erases nothing.
       const { count: erasedAuditLogCount } = await tx.documentAuditLog.deleteMany({ where: { envelopeId } });
 
+      const purgeRecord = buildPurgeRecordData({
+        settings,
+        envelope: {
+          id: envelopeId,
+          documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
+          completedAt: envelope.completedAt,
+          recipientCount: envelope.recipients.length,
+        },
+        erasedAuditLogCount,
+        deletedObjectCount: documentDataPlan.keysToDelete.length,
+        keptSharedObjectCount: documentDataPlan.keysKept.length,
+      });
+
       await tx.documentAuditLog.create({
         data: createDocumentAuditLogData({
           type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RETENTION_APPLIED,
           envelopeId,
           requestMetadata: { userAgent: RETENTION_USER_AGENT },
-          data: buildPurgeRecordData({
-            settings,
-            envelope: {
-              id: envelopeId,
-              documentId: mapSecondaryIdToDocumentId(envelope.secondaryId),
-              completedAt: envelope.completedAt,
-              recipientCount: envelope.recipients.length,
-            },
-            erasedAuditLogCount,
-            deletedObjectCount: documentDataPlan.keysToDelete.length,
-            keptSharedObjectCount: documentDataPlan.keysKept.length,
-          }),
+          data: purgeRecord,
         }),
       });
+
+      purged.record = purgeRecord;
 
       // Comments go with the document (the text is not kept in the audit log).
       await deleteEnvelopeComments(tx, envelopeId);
@@ -283,13 +288,13 @@ const purgeEnvelope = async ({
       throw err;
     });
 
-  if (objectKeysToDelete === null) {
+  if (objectKeysToDelete === null || !purged.record) {
     return { result: 'SKIPPED', reason: 'Changed before it could be purged' };
   }
 
   await triggerWebhook({
     event: WebhookTriggerEvents.DOCUMENT_PURGED,
-    data: webhookPayload,
+    data: buildPurgeWebhookData(purged.record, now),
     userId: envelope.userId,
     teamId: envelope.teamId,
   });

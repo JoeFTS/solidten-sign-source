@@ -25,6 +25,7 @@ import {
   ZRadioFieldMeta,
   ZTextFieldMeta,
 } from '../../types/field-meta';
+import { embedStoredSignaturePng } from './embed-stored-signature-png';
 import { getPageSize } from './get-page-size';
 
 export const insertFieldInPDFV1 = async (pdf: PDFDocument, field: FieldWithSignature) => {
@@ -129,9 +130,11 @@ export const insertFieldInPDFV1 = async (pdf: PDFDocument, field: FieldWithSigna
         type: P.union(FieldType.SIGNATURE, FieldType.FREE_SIGNATURE),
       },
       async (field) => {
-        if (field.signature?.signatureImageAsBase64) {
-          const image = await pdf.embedPng(field.signature?.signatureImageAsBase64 ?? '');
+        // Solid Ten Sign (audit 2, A2-2/A2-41): an image out of bounds, not a PNG, or that pdf-lib
+        // cannot read is not drawn (the typed-text path below draws the fallback).
+        const image = await embedStoredSignaturePng(pdf, field.signature?.signatureImageAsBase64);
 
+        if (image) {
           let imageWidth = image.width;
           let imageHeight = image.height;
 

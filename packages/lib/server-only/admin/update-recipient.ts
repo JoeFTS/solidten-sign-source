@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
+import { type RecipientRole, SigningStatus } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
@@ -7,6 +7,7 @@ import type { ApiRequestMetadata } from '../../universal/extract-request-metadat
 import { createDocumentAuditLogData, diffRecipientChanges } from '../../utils/document-audit-logs';
 import { lockEnvelopeForRecipientChange } from '../envelope/envelope-transition-lock';
 import { deleteStoredFieldFiles, type StoredFieldFile } from '../field-file/remove-field-files-in-transaction';
+import { isRecipientEmailHandover, shouldNotifyPreviousOfHandover } from '../recipient-reassign/is-email-handover';
 import { notifyRecipientReassigned } from '../recipient-reassign/notify-recipient-reassigned';
 import {
   applyRecipientHandoverInTransaction,
@@ -50,13 +51,14 @@ export const updateRecipient = async ({ id, name, email, role, metadata }: Updat
 
   // Solid Ten: on a sent document a new email is a new person, so the link moves with it
   // (the old link must not sign as the new person). Same handover as every other path.
-  const isHandover =
-    newEmail !== undefined &&
-    newEmail !== recipient.email.toLowerCase() &&
-    recipient.envelope.status === DocumentStatus.PENDING &&
-    recipient.role !== RecipientRole.CC;
+  // Solid Ten Sign (audit 2, A2-11): every role, CC included.
+  const isHandover = isRecipientEmailHandover({
+    status: recipient.envelope.status,
+    previousEmail: recipient.email,
+    newEmail,
+  });
 
-  if (!isHandover) {
+  if (!isHandover || newEmail === undefined) {
     // Solid Ten: an admin change is never unaudited. The admin is the actor.
     return await prisma.$transaction(async (tx) => {
       const updated = await tx.recipient.update({
@@ -144,6 +146,7 @@ export const updateRecipient = async ({ id, name, email, role, metadata }: Updat
     previous: { email: recipient.email, name: recipient.name, sendStatus: recipient.sendStatus },
     isSelfReassigned: false,
     requestMetadata: metadata?.requestMetadata,
+    shouldNotifyPrevious: shouldNotifyPreviousOfHandover(recipient.role),
   });
 
   return updated;

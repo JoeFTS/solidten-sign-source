@@ -30,6 +30,7 @@ import { UNVERIFIED_RECIPIENT_EMAIL_MESSAGE } from '../../utils/recipient-mail';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { shouldShowNewAccountWarning } from '../../utils/sender-trust';
+import { clearEmailAccessCodeDailyBlock } from '../2fa/email/email-access-code-lockout';
 import { buildEnvelopeEmailHeaders } from '../email/build-envelope-email-headers';
 import { getEmailContext } from '../email/get-email-context';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
@@ -37,6 +38,7 @@ import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisat
 import { updateRecipientNextReminder } from '../recipient/update-recipient-next-reminder';
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
+import { buildDeadlineRenewalAuditData } from './deadline-renewal-audit';
 
 export type ResendDocumentOptions = {
   id: EnvelopeIdOptions;
@@ -141,17 +143,33 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
   );
 
   if (expiresAt && recipientsToRemind.length > 0) {
-    await prisma.recipient.updateMany({
-      where: {
-        id: {
-          in: recipientsToRemind.map((r) => r.id),
+    // Solid Ten Sign (A2-37): the renewal and its audit entries in one transaction, also when no
+    // email goes out afterwards (signing request email off, email turned off, SMS only).
+    const renewedAt = new Date();
+
+    await prisma.$transaction([
+      prisma.recipient.updateMany({
+        where: {
+          id: {
+            in: recipientsToRemind.map((r) => r.id),
+          },
         },
-      },
-      data: {
-        expiresAt,
-        expirationNotifiedAt: null,
-      },
-    });
+        data: {
+          expiresAt,
+          expirationNotifiedAt: null,
+        },
+      }),
+      prisma.documentAuditLog.createMany({
+        data: recipientsToRemind.map((recipient) =>
+          createDocumentAuditLogData({
+            type: DOCUMENT_AUDIT_LOG_TYPE.RECIPIENT_DEADLINE_RENEWED,
+            envelopeId: envelope.id,
+            metadata: requestMetadata,
+            data: buildDeadlineRenewalAuditData(recipient, expiresAt, renewedAt),
+          }),
+        ),
+      }),
+    ]);
   }
 
   // A manual resend restarts the reminder cycle from scratch, mirroring the
@@ -169,6 +187,11 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
       }),
     ),
   );
+
+  // Solid Ten Sign (A2-6): the sender sends again, so the recipient's wrong-code block ends.
+  for (const recipient of recipientsToRemind) {
+    await clearEmailAccessCodeDailyBlock({ recipient, requestMetadata });
+  }
 
   const isRecipientSigningRequestEmailEnabled = extractDerivedDocumentEmailSettings(
     envelope.documentMeta,

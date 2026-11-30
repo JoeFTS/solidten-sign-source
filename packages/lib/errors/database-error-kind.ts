@@ -15,9 +15,16 @@ const UNAVAILABLE_SQLSTATE = /\b(53\d{3}|57P0[1-4]|08(000|001|003|004|006|P01))\
 const UNAVAILABLE_TEXT =
   /No space left on device|could not extend file|could not write to file|Can't reach database server|Server has closed the connection|Connection refused|ECONNREFUSED|ECONNRESET|terminating connection|the database system is (starting up|shutting down|in recovery mode|not yet accepting connections)|Timed out fetching a new connection|too many clients already|out of memory/i;
 
-const RAW_TEXT = /Invalid `prisma\.|prisma\.\w+\.\w+\(\)` invocation|ConnectorError|PostgresError|SQLSTATE/;
+/**
+ * Solid Ten Sign (A2-21): only used to hide internals (isRawDatabaseError), never to decide that
+ * the database is down. The bare word SQLSTATE is not proof: a caller can put it in any input.
+ */
+const RAW_TEXT = /Invalid `prisma\.|prisma\.\w+\.\w+\(\)` invocation|ConnectorError|PostgresError/;
 
-type TErrorLike = { name?: unknown; code?: unknown; message?: unknown; cause?: unknown };
+/** A Postgres SQLSTATE of an unavailable class, as a whole error code (not text). */
+const UNAVAILABLE_SQLSTATE_CODE = /^(53\d{3}|57P0[1-4]|08(000|001|003|004|006|P01))$/;
+
+type TErrorLike = { name?: unknown; code?: unknown; message?: unknown; cause?: unknown; meta?: unknown };
 
 /** The error and its causes (tRPC and AppError wrap the original), at most a few levels deep. */
 const chain = (error: unknown): TErrorLike[] => {
@@ -36,6 +43,35 @@ const textOf = (error: TErrorLike) => (typeof error.message === 'string' ? error
 
 const isPrismaError = (error: TErrorLike) => typeof error.name === 'string' && error.name.startsWith('PrismaClient');
 
+const metaCodeOf = (error: TErrorLike) => {
+  const meta = error.meta;
+
+  return typeof meta === 'object' && meta !== null ? (meta as { code?: unknown }).code : undefined;
+};
+
+/**
+ * Solid Ten Sign (A2-21): an error comes from the database only by its structure: a Prisma error
+ * class, a Prisma code (P1234) in error.code (an AppError made from a Prisma error keeps it), or
+ * an unavailable-class SQLSTATE in error.code or error.meta.code. Never by its message text: a
+ * validation error echoes the caller's input, so text alone let an anonymous visitor mark
+ * database writes as failing in /api/health.
+ */
+const isStructurallyDatabaseError = (error: TErrorLike) =>
+  isPrismaError(error) ||
+  /^P\d{4}$/.test(String(error.code)) ||
+  UNAVAILABLE_SQLSTATE_CODE.test(String(error.code)) ||
+  UNAVAILABLE_SQLSTATE_CODE.test(String(metaCodeOf(error)));
+
+const isTextFromDatabase = (error: TErrorLike) => {
+  if (error.name === 'PrismaClientValidationError') {
+    return false;
+  }
+
+  const code = String(error.code);
+
+  return !/^P2\d{3}$/.test(code) || code === 'P2010';
+};
+
 export const isDatabaseUnavailableError = (error: unknown): boolean =>
   chain(error).some((entry) => {
     if (entry.name === 'PrismaClientInitializationError') {
@@ -46,12 +82,29 @@ export const isDatabaseUnavailableError = (error: unknown): boolean =>
       return true;
     }
 
+    // Only database errors, judged by structure (A2-21): an unrelated "out of memory" in, say, PDF
+    // work is not a database fault, and text a caller sent is never proof.
+    if (!isStructurallyDatabaseError(entry)) {
+      return false;
+    }
+
+    if (
+      UNAVAILABLE_SQLSTATE_CODE.test(String(entry.code)) ||
+      UNAVAILABLE_SQLSTATE_CODE.test(String(metaCodeOf(entry)))
+    ) {
+      return true;
+    }
+
+    // Solid Ten Sign (A2-21 review): a validation error prints the query arguments (caller text),
+    // and a known request error (P2xxx) has its own code. Their text is never proof, except P2010
+    // (a raw query failed), whose text is the database's own message.
+    if (!isTextFromDatabase(entry)) {
+      return false;
+    }
+
     const text = textOf(entry);
 
-    // Only database errors: an unrelated "out of memory" in, say, PDF work is not a database fault.
-    const isFromDatabase = isPrismaError(entry) || RAW_TEXT.test(text) || /^P\d{4}$/.test(String(entry.code));
-
-    return isFromDatabase && (UNAVAILABLE_SQLSTATE.test(text) || UNAVAILABLE_TEXT.test(text));
+    return UNAVAILABLE_SQLSTATE.test(text) || UNAVAILABLE_TEXT.test(text);
   });
 
 /** A Prisma error, or an error that still carries Prisma's text or code. */
@@ -85,6 +138,24 @@ export const isTransactionConflictError = (error: unknown): boolean =>
       entry.code === 'P2034' ||
       entry.code === '40P01' ||
       entry.code === '40001' ||
-      CONFLICT_SQLSTATE.test(textOf(entry)) ||
-      CONFLICT_TEXT.test(textOf(entry)),
+      metaCodeOf(entry) === '40P01' ||
+      metaCodeOf(entry) === '40001' ||
+      // Solid Ten Sign (A2-21): the text counts only on a database error, never on caller text.
+      (isStructurallyDatabaseError(entry) &&
+        (CONFLICT_SQLSTATE.test(textOf(entry)) || CONFLICT_TEXT.test(textOf(entry)))),
   );
+
+/**
+ * Solid Ten Sign (A2-21): tRPC's input validation failed (BAD_REQUEST with a ZodError cause). Its
+ * message echoes the caller's input, so it is never a database error.
+ */
+export const isInputValidationError = (error: unknown): boolean => {
+  if (typeof error !== 'object' || error === null) {
+    return false;
+  }
+
+  const { code, cause } = error as { code?: unknown; cause?: unknown };
+  const causeName = typeof cause === 'object' && cause !== null ? (cause as { name?: unknown }).name : undefined;
+
+  return code === 'BAD_REQUEST' && causeName === 'ZodError';
+};

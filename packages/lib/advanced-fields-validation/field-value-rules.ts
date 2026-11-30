@@ -10,6 +10,8 @@ import {
   ZTextFieldMeta,
 } from '../types/field-meta';
 import { describeFieldForUserAtStart } from '../utils/describe-field';
+import { extractInitials } from '../utils/recipient-formatter';
+import { checkSignatureImageDataUrl, getFieldValueMaxLength } from '../utils/signer-input-limits';
 import { zEmail } from '../utils/zod';
 import { validateCheckboxLength } from './validate-checkbox';
 import { validateNumberField } from './validate-number';
@@ -55,6 +57,11 @@ export type TCheckFieldValueOptions = {
   isBase64?: boolean;
   /** The document's setting; false refuses a typed signature. */
   typedSignatureEnabled?: boolean | null;
+  /**
+   * Solid Ten Sign (audit 2, A2-27): the person signing. A read-only EMAIL, NAME or INITIALS
+   * field takes only the server's own value for this person; without it, it takes no value.
+   */
+  recipient?: { name: string; email: string } | null;
 };
 
 // Solid Ten Sign (O-F4): reasons are said of the field, which checkFieldValue names first
@@ -145,6 +152,7 @@ const checkReadOnly = (
   field: TCheckFieldValueOptions['field'],
   value: string | null | undefined,
   representation: TValueRepresentation,
+  recipient: TCheckFieldValueOptions['recipient'],
 ): TFieldValueCheck | null => {
   const meta = ZFieldMetaSchema.safeParse(field.fieldMeta);
 
@@ -184,6 +192,15 @@ const checkReadOnly = (
           Array.isArray(chosen) && chosen.length === preset.length && preset.every((index) => chosen.includes(index))
         );
       }
+      // Solid Ten Sign (audit 2, A2-27): no preset; only the server's own value for the signer.
+      case 'email':
+        return Boolean(recipient?.email) && given.trim().toLowerCase() === recipient?.email.trim().toLowerCase();
+      // A recipient with no stored name gives their own (as the signing page asks); then the
+      // value cannot be checked against one and only the type rules apply.
+      case 'name':
+        return Boolean(recipient) && (!recipient?.name || given === recipient.name);
+      case 'initials':
+        return Boolean(recipient) && (!recipient?.name || given === extractInitials(recipient.name));
       default:
         return true;
     }
@@ -199,10 +216,13 @@ const checkFieldValueRule = ({
   isRequired,
   isBase64,
   typedSignatureEnabled,
+  recipient,
 }: TCheckFieldValueOptions): TFieldValueCheck => {
-  const readOnly = checkReadOnly(field, value, representation);
+  const readOnly = checkReadOnly(field, value, representation, recipient);
 
-  if (readOnly) {
+  // Solid Ten Sign (audit 2, A2-27): a read-only value that matches still meets the type rules
+  // (email format, length) below.
+  if (readOnly && readOnly.result !== 'ok') {
     return readOnly;
   }
 
@@ -212,11 +232,31 @@ const checkFieldValueRule = ({
 
   const given = value as string;
 
+  // Solid Ten Sign (audit 2, A2-3/A2-43): a length limit for every value type (an image is
+  // checked below). A text field's own character limit applies too, below this upper bound.
+  const maxLength = getFieldValueMaxLength(field.type);
+
+  if (
+    maxLength !== null &&
+    !((field.type === FieldType.SIGNATURE || field.type === FieldType.FREE_SIGNATURE) && isBase64) &&
+    given.length > maxLength
+  ) {
+    return refused(`is too long. It takes at most ${maxLength} characters.`);
+  }
+
   switch (field.type) {
     case FieldType.SIGNATURE:
     case FieldType.FREE_SIGNATURE:
       if (typedSignatureEnabled === false && !isBase64) {
         return refused('needs a drawn or uploaded signature. Typed signatures are not allowed.');
+      }
+
+      // Solid Ten Sign (audit 2, A2-2/A2-41): an image must be a PNG within the byte and pixel
+      // limits read from its header (the server then decodes it once: assertSignatureImageDecodes).
+      if (isBase64) {
+        const image = checkSignatureImageDataUrl(given);
+
+        return image.ok ? OK : refused(image.reason);
       }
 
       return OK;

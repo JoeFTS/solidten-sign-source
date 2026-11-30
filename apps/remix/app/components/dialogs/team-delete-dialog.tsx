@@ -1,6 +1,7 @@
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { AppError } from '@documenso/lib/errors/app-error';
+import { canExecuteTeamAction } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import {
@@ -45,7 +46,10 @@ export const TeamDeleteDialog = ({ trigger, teamId, teamName, redirectTo }: Team
 
   const deleteMessage = _(msg`delete ${teamName}`);
 
-  const filteredTeams = currentOrganisation.teams.filter((team) => team.id !== teamId);
+  // Solid Ten (A2-13 review): only teams the caller may move documents to (ADMIN or MANAGER).
+  const filteredTeams = currentOrganisation.teams.filter(
+    (team) => team.id !== teamId && canExecuteTeamAction('MANAGE_TEAM', team.currentTeamRole),
+  );
 
   const ZDeleteTeamFormSchema = z.object({
     teamName: z.literal(deleteMessage, {
@@ -135,7 +139,10 @@ export const TeamDeleteDialog = ({ trigger, teamId, teamName, redirectTo }: Team
           <DialogDescription className="mt-4">
             <Trans>
               Please note that you will lose access to all documents associated with this team & all the members will be
-              removed and notified
+              removed and notified. Without a transfer, the team's drafts and templates are deleted. Documents out for
+              signing are cancelled, and their signers are not told. Rejected and completed documents stay open to their
+              recipients through their own links, but share links stop working. The server administrator can still read
+              them.
             </Trans>
           </DialogDescription>
         </DialogHeader>
@@ -173,12 +180,12 @@ export const TeamDeleteDialog = ({ trigger, teamId, teamName, redirectTo }: Team
                       <FormControl>
                         <Select {...field} onValueChange={field.onChange}>
                           <SelectTrigger>
-                            <SelectValue placeholder={_(msg`Don't transfer (Delete all documents)`)} />
+                            <SelectValue placeholder={_(msg`Don't transfer (delete drafts and templates)`)} />
                           </SelectTrigger>
 
                           <SelectContent>
                             <SelectItem value="-1">
-                              <Trans>Don't transfer (Delete all documents)</Trans>
+                              <Trans>Don't transfer (delete drafts and templates)</Trans>
                             </SelectItem>
 
                             {filteredTeams.map((team) => (

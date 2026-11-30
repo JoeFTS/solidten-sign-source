@@ -14,6 +14,7 @@ import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { canSendMailToRecipient } from '../../utils/recipient-mail';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { getEmailContext } from '../email/get-email-context';
+import { hardDeleteEnvelopeWithStoredRows } from '../envelope/st-hard-delete-envelope';
 
 export type AdminSuperDeleteDocumentOptions = {
   envelopeId: string;
@@ -123,6 +124,11 @@ export const adminSuperDeleteDocument = async ({ envelopeId, requestMetadata }: 
       }),
     });
 
-    return await tx.envelope.delete({ where: { id: envelopeId } });
+    // Solid Ten Sign (A2-24, A2-25): the stored PDFs, meta and audit rows go with it.
+    return await hardDeleteEnvelopeWithStoredRows(
+      tx,
+      { envelopeId, actorUserId: null }, // The admin is not passed in; no user id is kept.
+      async () => await tx.envelope.delete({ where: { id: envelopeId } }),
+    );
   });
 };

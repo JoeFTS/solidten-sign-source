@@ -7,12 +7,12 @@ import { extractDerivedDocumentEmailSettings } from '../../types/document-email'
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
 import { alphaid } from '../../universal/id';
 import { getEmailContext } from '../email/get-email-context';
-import { lockEnvelopeRow } from '../envelope/envelope-transition-lock';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { getInPersonCompletionEmailRecipientIds } from '../in-person/in-person-completion-email';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { consumeDailyQuota, releaseDailyQuota } from '../rate-limit/daily-quota';
 import { assertUserNotDisabled } from '../user/assert-user-not-disabled';
+import { tryLockEnvelopeRowNoWait } from './resend-completed-copy-lock';
 import { getResendCompletedCopyRefusal } from './resend-completed-copy-rules';
 
 /**
@@ -121,47 +121,57 @@ export const resendCompletedCopy = async ({
   // Solid Ten Sign (G1-D1): the check, the quota and the job insert run one request at a time per
   // envelope, under the envelope row lock (the same lock signing, cancel and delete take). Of
   // several requests at the same instant (a double click, a script) exactly one queues a job and
-  // takes a quota unit; the others wait for the lock, then find that job and get "still being
+  // takes a quota unit; the others find the lock taken, or that job, and get "still being
   // sent". The job row is written outside this transaction (jobs.triggerJob), so it is visible
   // before the lock is released.
-  await prisma.$transaction(
-    async (tx) => {
-      await lockEnvelopeRow(tx, envelope.id);
+  //
+  // Solid Ten Sign (A2-36): the lock is taken without waiting (a waiting request held a pool
+  // connection, and parallel calls used up the pool), and a quota unit taken for a round that
+  // did not queue its job is given back after the transaction, on every failure path.
+  const quota = { action: RESEND_COMPLETED_COPY_QUOTA_ACTION, key: `recipient:${recipient.id}` };
+  let quotaTaken = false;
+  let jobQueued = false;
 
-      // The first send, or an earlier resend, of this document's copies is still running or
-      // waiting for a retry, or a resend to this recipient was queued just now (it may already
-      // have finished): a second one now would send the copy twice.
-      const inFlight = await tx.backgroundJob.count({
-        where: {
-          jobId: COMPLETED_EMAILS_JOB_ID,
-          payload: { path: ['envelopeId'], equals: envelope.id },
-          OR: [
-            { status: { in: [BackgroundJobStatus.PENDING, BackgroundJobStatus.PROCESSING] } },
-            {
-              payload: { path: ['resend', 'recipientId'], equals: recipient.id },
-              submittedAt: { gte: new Date(Date.now() - RESEND_COMPLETED_COPY_SETTLE_MS) },
-            },
-          ],
-        },
-      });
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        if (!(await tryLockEnvelopeRowNoWait(tx, envelope.id))) {
+          throw refuse(RESEND_COMPLETED_COPY_IN_PROGRESS_MESSAGE);
+        }
 
-      if (inFlight > 0) {
-        throw refuse(RESEND_COMPLETED_COPY_IN_PROGRESS_MESSAGE);
-      }
-
-      // Per recipient, so the action cannot be used to flood an address. Not turned off by
-      // DANGEROUS_BYPASS_RATE_LIMITS (a daily quota).
-      const quota = { action: RESEND_COMPLETED_COPY_QUOTA_ACTION, key: `recipient:${recipient.id}` };
-
-      if (!(await consumeDailyQuota({ ...quota, max: RESEND_COMPLETED_COPY_DAILY_MAX }))) {
-        throw new AppError(AppErrorCode.TOO_MANY_REQUESTS, {
-          message: 'The signed copy was sent to this recipient too often today. Try again tomorrow.',
-          userMessage: 'The signed copy was sent to this recipient too often today. Try again tomorrow.',
-          statusCode: 429,
+        // The first send, or an earlier resend, of this document's copies is still running or
+        // waiting for a retry, or a resend to this recipient was queued just now (it may already
+        // have finished): a second one now would send the copy twice.
+        const inFlight = await tx.backgroundJob.count({
+          where: {
+            jobId: COMPLETED_EMAILS_JOB_ID,
+            payload: { path: ['envelopeId'], equals: envelope.id },
+            OR: [
+              { status: { in: [BackgroundJobStatus.PENDING, BackgroundJobStatus.PROCESSING] } },
+              {
+                payload: { path: ['resend', 'recipientId'], equals: recipient.id },
+                submittedAt: { gte: new Date(Date.now() - RESEND_COMPLETED_COPY_SETTLE_MS) },
+              },
+            ],
+          },
         });
-      }
 
-      try {
+        if (inFlight > 0) {
+          throw refuse(RESEND_COMPLETED_COPY_IN_PROGRESS_MESSAGE);
+        }
+
+        // Per recipient, so the action cannot be used to flood an address. Not turned off by
+        // DANGEROUS_BYPASS_RATE_LIMITS (a daily quota).
+        if (!(await consumeDailyQuota({ ...quota, max: RESEND_COMPLETED_COPY_DAILY_MAX }))) {
+          throw new AppError(AppErrorCode.TOO_MANY_REQUESTS, {
+            message: 'The signed copy was sent to this recipient too often today. Try again tomorrow.',
+            userMessage: 'The signed copy was sent to this recipient too often today. Try again tomorrow.',
+            statusCode: 429,
+          });
+        }
+
+        quotaTaken = true;
+
         // The organisation's email limits, as for any resend.
         await assertOrganisationRatesAndLimits({
           organisationId,
@@ -179,14 +189,19 @@ export const resendCompletedCopy = async ({
             resend: { recipientId: recipient.id, userId },
           },
         });
-      } catch (error) {
-        await releaseDailyQuota(quota);
 
-        throw error;
-      }
-    },
-    { maxWait: 15_000, timeout: 20_000 },
-  );
+        // The job row is written outside the transaction: it stays queued whatever happens next.
+        jobQueued = true;
+      },
+      { maxWait: 15_000, timeout: 20_000 },
+    );
+  } finally {
+    if (quotaTaken && !jobQueued) {
+      await releaseDailyQuota(quota).catch((error: unknown) => {
+        console.error('[RESEND_COMPLETED_COPY]: could not give back a quota unit', error);
+      });
+    }
+  }
 
   return { recipientId: recipient.id };
 };

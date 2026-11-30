@@ -231,6 +231,12 @@ test('[RETENTION]: purge with database storage removes the files and the rows ha
     },
   });
 
+  // Solid Ten (A2-39): what the purge must not store again in its own webhook job.
+  const purgedPersonalData = await prisma.envelope.findUniqueOrThrow({
+    where: { id: target.envelopeId },
+    select: { title: true, recipients: { select: { name: true, email: true } } },
+  });
+
   const outcome = await applyRetentionToEnvelope({ envelopeId: target.envelopeId, now, dryRun: false });
 
   expect(outcome).toEqual({ result: 'PURGED', objectKeysToDelete: [] });
@@ -270,6 +276,22 @@ test('[RETENTION]: purge with database storage removes the files and the rows ha
       }),
     )
     .toBe(1);
+
+  // Solid Ten (A2-39): the queued DOCUMENT_PURGED job holds ids, dates and counts only.
+  const purgeJob = await prisma.backgroundJob.findFirstOrThrow({
+    where: { jobId: 'internal.execute-webhook', payload: { path: ['webhookId'], equals: webhook.id } },
+  });
+  const storedPayload = JSON.stringify(purgeJob.payload);
+
+  expect(storedPayload).not.toContain(purgedPersonalData.title);
+
+  for (const recipient of purgedPersonalData.recipients) {
+    expect(storedPayload).not.toContain(recipient.email);
+  }
+
+  expect(purgeJob.payload).toMatchObject({
+    data: { envelopeId: target.envelopeId, recipientCount: 1, erasedAuditLogCount: auditBefore.length },
+  });
 });
 
 test('[RETENTION]: purge keeps stored objects that a template still uses (object storage)', async () => {
@@ -459,7 +481,7 @@ test('[RETENTION][S-M3]: purge rules need an admin, 30 days, a recorded change a
   expect(byManager.ok()).toBe(false);
   expect(await byManager.text()).toContain('Only a team or organization admin');
 
-  // A soft-delete rule is still a manager's choice, and it is recorded.
+  // A2-38: a soft-delete rule needs an admin too.
   const softByManager = await trpcRequest(
     page,
     'POST',
@@ -467,10 +489,21 @@ test('[RETENTION][S-M3]: purge rules need an admin, 30 days, a recorded change a
     { scope, data: { retentionSettings: rule({ action: 'SOFT_DELETE', days: 400 }) } },
     team.id,
   );
-  expect(softByManager.ok(), await softByManager.text()).toBe(true);
+  expect(softByManager.ok()).toBe(false);
+  expect(await softByManager.text()).toContain('Only a team or organization admin');
 
   await page.context().clearCookies();
   await apiSignin({ page, email: admin.email });
+
+  // The admin sets the soft-delete rule, and it is recorded.
+  const softByAdmin = await trpcRequest(
+    page,
+    'POST',
+    'lifecycle.updateSettings',
+    { scope, data: { retentionSettings: rule({ action: 'SOFT_DELETE', days: 400 }) } },
+    team.id,
+  );
+  expect(softByAdmin.ok(), await softByAdmin.text()).toBe(true);
 
   // Below 30 days is refused, even for an admin.
   const tooShort = await trpcRequest(
@@ -499,7 +532,7 @@ test('[RETENTION][S-M3]: purge rules need an admin, 30 days, a recorded change a
   });
 
   expect(changes).toHaveLength(2);
-  expect(changes[0]).toMatchObject({ userId: manager.id, oldValue: null });
+  expect(changes[0]).toMatchObject({ userId: admin.id, oldValue: null });
   expect(changes[0].newValue).toMatchObject({ action: 'SOFT_DELETE', days: 400 });
   expect(changes[1]).toMatchObject({ userId: admin.id, userEmail: admin.email });
   expect(changes[1].oldValue).toMatchObject({ action: 'SOFT_DELETE', days: 400 });

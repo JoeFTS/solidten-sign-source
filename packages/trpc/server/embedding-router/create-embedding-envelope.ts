@@ -24,7 +24,7 @@ export const createEmbeddingEnvelopeRoute = procedure
       });
     }
 
-    const apiToken = await verifyEmbeddingPresignToken({ token: presignToken });
+    const apiToken = await verifyEmbeddingPresignToken({ token: presignToken, requireUnscoped: true });
 
     const { userId, teamId } = apiToken;
 

@@ -11,11 +11,15 @@ export type CreateDocumentDataOptions = {
    * If not provided, the current data will be used.
    */
   initialData?: string;
+
+  /** Solid Ten Sign (A2-5, A2-7): an id chosen by the caller, such as a bound upload id. */
+  id?: string;
 };
 
-export const createDocumentData = async ({ type, data, initialData }: CreateDocumentDataOptions) => {
+export const createDocumentData = async ({ type, data, initialData, id }: CreateDocumentDataOptions) => {
   return await prisma.documentData.create({
     data: {
+      id,
       type,
       data,
       initialData: initialData || data,

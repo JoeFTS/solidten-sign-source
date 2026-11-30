@@ -1,10 +1,11 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { isRecipientAuthorized } from '@documenso/lib/server-only/document/is-recipient-authorized';
 import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
+import { getTemplateTokenAccessRule } from '@documenso/lib/server-only/template/st-template-token-access';
 import { DocumentAccessAuth } from '@documenso/lib/types/document-auth';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { prisma } from '@documenso/prisma';
-import { DocumentStatus, EnvelopeType } from '@prisma/client';
+import { DocumentStatus } from '@prisma/client';
 import type { Context } from 'hono';
 import { match } from 'ts-pattern';
 
@@ -62,12 +63,19 @@ export const canTokenAccessDocument = async (
   // its gate and then cannot load the PDF (the upstream "direct template link auth access" tests
   // failed with "Something went wrong while loading the document" since the token PDF routes began
   // to check access, LD3-M2).
-  const isDirectTemplateRecipient =
-    recipient.envelope.type === EnvelopeType.TEMPLATE &&
-    recipient.envelope.directLink?.enabled === true &&
-    recipient.envelope.directLink.directTemplateRecipientId === recipient.id;
+  // Solid Ten Sign (A2-44): any other template token (the placeholder of a link that was turned off
+  // or deleted) gets nothing; it used to fall through to the recipient check below.
+  const templateRule = getTemplateTokenAccessRule({
+    envelopeType: recipient.envelope.type,
+    directLink: recipient.envelope.directLink,
+    recipientId: recipient.id,
+  });
 
-  if (isDirectTemplateRecipient) {
+  if (templateRule === 'refuse') {
+    return false;
+  }
+
+  if (templateRule === 'direct-link') {
     const { derivedRecipientAccessAuth } = extractDocumentAuthMethods({
       documentAuth: recipient.envelope.authOptions,
     });

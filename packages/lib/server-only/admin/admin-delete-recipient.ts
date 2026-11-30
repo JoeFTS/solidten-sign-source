@@ -18,6 +18,8 @@ import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { assertRecipientChangeAllowed } from '../recipient/assert-recipient-change-allowed';
+import { lockEnvelopeForAdminRecipientDelete } from '../recipient/recipient-removal-under-lock';
+import { isSealDueAfterRecipientChange, queueSealAfterRecipientChange } from '../recipient/seal-after-recipient-change';
 
 export type AdminDeleteRecipientOptions = {
   recipientId: number;
@@ -87,8 +89,12 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
   // The TSP (AES/QES) lock protects WYSIWYS and is not bypassed for admins.
   await assertEnvelopeMutable(envelope);
 
-  const deletedRecipient = await prisma.$transaction(async (tx) => {
+  // Solid Ten Sign (audit 2, A2-42 review): the delete and the seal decision run under the
+  // envelope lock a signer's completion takes (recipient-removal-under-lock.ts).
+  const { deletedRecipient, isSealDue } = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
+
+    const lockedStatus = await lockEnvelopeForAdminRecipientDelete(tx, { envelopeId: envelope.id, recipient });
 
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
@@ -106,11 +112,16 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
       }),
     });
 
-    return await tx.recipient.delete({
+    const deleted = await tx.recipient.delete({
       where: {
         id: recipientId,
       },
     });
+
+    return {
+      deletedRecipient: deleted,
+      isSealDue: await isSealDueAfterRecipientChange(tx, { ...envelope, status: lockedStatus }),
+    };
   });
 
   const shouldNotifyRecipient = recipient.sendStatus === SendStatus.SENT && recipient.role !== RecipientRole.CC;
@@ -147,21 +158,10 @@ export const adminDeleteRecipient = async ({ recipientId, reason, requestMetadat
     orderBy: [{ signingOrder: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
   });
 
-  const signableRecipients = remainingRecipients.filter((recipient) => recipient.role !== RecipientRole.CC);
-
   // A document left with no signers stays pending rather than sealing with no signatures.
-  const haveAllRecipientsSigned =
-    signableRecipients.length > 0 &&
-    signableRecipients.every((recipient) => recipient.signingStatus === SigningStatus.SIGNED);
-
-  if (haveAllRecipientsSigned) {
-    await jobs.triggerJob({
-      name: 'internal.seal-document',
-      payload: {
-        documentId,
-        requestMetadata: requestMetadata.requestMetadata,
-      },
-    });
+  // Solid Ten Sign (audit 2, A2-42 review): decided under the lock, after the delete.
+  if (isSealDue) {
+    await queueSealAfterRecipientChange({ envelope, requestMetadata: requestMetadata.requestMetadata });
 
     return deletedRecipient;
   }

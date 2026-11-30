@@ -5,6 +5,8 @@ import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '../../constants/teams';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertNotPrivateUrl } from './assert-webhook-url';
+import { isWebhookCreatorStillAllowed } from './webhook-creator-access';
+import { webhookSaveCreatorChange } from './webhook-creator-paused';
 import { assertWebhookUrlAllowed } from './webhook-url-rule';
 
 export type EditWebhookOptions = {
@@ -22,7 +24,10 @@ export const editWebhook = async ({ id, data, userId, teamId }: EditWebhookOptio
   });
 
   // Solid Ten Sign (AUD-C7): the address check (with its DNS lookup) runs after the MANAGE_TEAM check.
-  const webhook = await prisma.webhook.findFirst({ where: { id, team: teamWhere }, select: { id: true } });
+  const webhook = await prisma.webhook.findFirst({
+    where: { id, team: teamWhere },
+    select: { id: true, userId: true, teamId: true },
+  });
 
   if (!webhook) {
     throw new AppError(AppErrorCode.NOT_FOUND, { message: 'Webhook not found' });
@@ -41,6 +46,12 @@ export const editWebhook = async ({ id, data, userId, teamId }: EditWebhookOptio
     },
     data: {
       ...data,
+      // Solid Ten (A2-14 review 2): the admin or manager who saves a PAUSED webhook (its creator lost
+      // the manage role) takes it over, so it can start again. Any other save keeps the creator.
+      ...webhookSaveCreatorChange({
+        creatorStillAllowed: await isWebhookCreatorStillAllowed(webhook),
+        savedByUserId: userId,
+      }),
     },
   });
 };

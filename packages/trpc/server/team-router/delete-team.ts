@@ -1,6 +1,7 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { orphanEnvelopes } from '@documenso/lib/server-only/envelope/orphan-envelopes';
 import { transferTeamEnvelopes } from '@documenso/lib/server-only/envelope/transfer-team-envelopes';
+import { assertTeamTransferTarget } from '@documenso/lib/server-only/team/assert-team-transfer-target';
 import { deleteTeam } from '@documenso/lib/server-only/team/delete-team';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { TeamMemberRole } from '@prisma/client';
@@ -37,6 +38,11 @@ export const deleteTeamRoute = authenticatedProcedure
           });
         })
       : undefined;
+
+    // Solid Ten (A2-13): same organisation and a managing role on the target, before anything moves.
+    if (transferTeam) {
+      assertTeamTransferTarget({ sourceTeam: team, transferTeam });
+    }
 
     if (transferTeam) {
       await transferTeamEnvelopes({

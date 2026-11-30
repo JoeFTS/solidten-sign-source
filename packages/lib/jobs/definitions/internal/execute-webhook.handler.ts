@@ -1,5 +1,7 @@
 import { isWebhookForPurgedComment } from '@documenso/lib/server-only/retention/purge-envelope-copies';
 import { executeWebhookCall } from '@documenso/lib/server-only/webhooks/execute-webhook-call';
+import { isWebhookCreatorStillAllowed } from '@documenso/lib/server-only/webhooks/webhook-creator-access';
+import { buildSkippedWebhookCallData } from '@documenso/lib/server-only/webhooks/webhook-creator-paused';
 import { stripWebhookRecipientTokens } from '@documenso/lib/server-only/webhooks/webhook-recipient-tokens';
 import { getNextWebhookAttemptAt } from '@documenso/lib/server-only/webhooks/webhook-retry';
 import { prisma } from '@documenso/prisma';
@@ -20,6 +22,11 @@ export const run = async ({ payload, io: _io }: { payload: TExecuteWebhookJobDef
   }
 
   if (await isWebhookForPurgedComment(event, data)) {
+    // Solid Ten (A2-14 review): end the retry lease, or the sweep claims the call again for ever.
+    if (retryOfCallId) {
+      await endWebhookRetryLease(retryOfCallId);
+    }
+
     return { success: true, status: 0, skipped: true };
   }
 
@@ -38,6 +45,25 @@ export const run = async ({ payload, io: _io }: { payload: TExecuteWebhookJobDef
     createdAt: new Date().toISOString(),
     webhookEndpoint: url,
   };
+
+  // Solid Ten (A2-14): re-check the creator at delivery (first try, retry, resend, test event).
+  // A skip writes one final FAILED call with the reason and ends the retry lease (A2-14 review).
+  if (!(await isWebhookCreatorStillAllowed(webhook))) {
+    const skippedCall = prisma.webhookCall.create({
+      data: buildSkippedWebhookCallData({
+        url,
+        event,
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        requestBody: payloadData as Prisma.InputJsonValue,
+        webhookId: webhook.id,
+        attempt,
+      }),
+    });
+
+    await prisma.$transaction([skippedCall, ...(retryOfCallId ? [endWebhookRetryLease(retryOfCallId)] : [])]);
+
+    return { success: false, status: 0, skipped: true };
+  }
 
   const result = await executeWebhookCall({ url, body: payloadData, secret });
 

@@ -1,5 +1,7 @@
 import { prisma } from '@documenso/prisma';
 
+import { mayResendStoredPayload } from '../../../server-only/retention/purge-webhook-payload';
+
 import { jobs } from '../../client';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TRetryWebhookCallsSweepJobDefinition } from './retry-webhook-calls-sweep';
@@ -46,6 +48,13 @@ export const run = async ({ io }: { payload: TRetryWebhookCallsSweepJobDefinitio
 
     const body = call.requestBody;
     const data = isJsonObject(body) ? body.payload : undefined;
+
+    // Solid Ten (A2-39 review): an old full-form purge notice holds personal data: end it, never resend.
+    if (data !== undefined && !mayResendStoredPayload(call.event, data)) {
+      io.logger.warn(`Webhook call ${call.id} is a purge notice in the old full form, not retrying`);
+      await prisma.webhookCall.update({ where: { id: call.id }, data: { nextAttemptAt: null } });
+      continue;
+    }
 
     if (data === undefined) {
       io.logger.warn(`Webhook call ${call.id} has no stored payload, not retrying`);

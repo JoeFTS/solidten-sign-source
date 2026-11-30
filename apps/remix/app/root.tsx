@@ -3,6 +3,7 @@ import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { SessionProvider } from '@documenso/lib/client-only/providers/session';
 import { getBasePath } from '@documenso/lib/constants/app';
 import { APP_I18N_OPTIONS, type SupportedLanguageCodes } from '@documenso/lib/constants/i18n';
+import { toBrowserSessionView } from '@documenso/lib/server-only/in-person/in-person-session-view';
 import { createPublicEnv } from '@documenso/lib/utils/env';
 import { extractLocaleData } from '@documenso/lib/utils/i18n';
 import { TrpcProvider } from '@documenso/trpc/react';
@@ -52,7 +53,8 @@ export function meta() {
 export const shouldRevalidate = () => false;
 
 export async function loader({ context, request }: Route.LoaderArgs) {
-  const session = await getOptionalSession(request);
+  // Solid Ten Sign (A2-18): a device locked to in-person signing never gets the host's record.
+  const session = await toBrowserSessionView(await getOptionalSession(request));
 
   const { getTheme } = await themeSessionResolver(request);
 
@@ -70,7 +72,7 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
   let organisations = null;
 
-  if (session.isAuthenticated) {
+  if (session.isAuthenticated && !session.isInPersonLocked) {
     organisations = await getOrganisationSession({ userId: session.user.id });
   }
 

@@ -203,8 +203,15 @@ export const HELP_FAQ: HelpFaqEntry[] = [
     id: 'how-long-are-documents-kept',
     category: 'documents-and-limits',
     question: msg`How long are documents kept?`,
-    answer: msg`Until the owner deletes them. A team admin can set a retention rule that deletes finished documents after a set number of days. The rule is off unless an admin turns it on.`,
+    answer: msg`Until the owner deletes them. A team admin can set a retention rule that deletes finished documents after a set number of days, at least 30. The rule is off unless an admin turns it on, and it starts 7 days after it is saved.`,
     relatedSlug: 'retention',
+  },
+  {
+    id: 'delete-account-or-team',
+    category: 'documents-and-limits',
+    question: msg`What happens to my documents when I delete my account or a team?`,
+    answer: msg`It depends on who owns the organisation. In an organisation you own, and when you delete a team without a transfer, drafts and templates are deleted. Documents out for signing are cancelled: their signers can no longer sign, and they are not told. Rejected and completed documents are kept: their recipients can still open them through their own links, but share links stop working. You can no longer reach them; the server administrator can. In a team of an organisation you do not own, deleting your account deletes none of your documents or templates: they pass to the organisation owner. To keep working with a team's documents, transfer them to another team before you delete it.`,
+    relatedSlug: 'delete-a-document',
   },
   {
     id: 'deleted-by-mistake',

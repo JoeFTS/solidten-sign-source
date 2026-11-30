@@ -1,4 +1,5 @@
 import { checkFieldValue, representationForVersion } from '@documenso/lib/advanced-fields-validation/field-value-rules';
+import { getReadOnlyIdentityValue } from '@documenso/lib/advanced-fields-validation/read-only-identity-value';
 import { isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
@@ -11,11 +12,15 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { TRecipientActionAuth } from '../../types/document-auth';
 import type { RequestMetadata } from '../../universal/extract-request-metadata';
+import { describeFieldForUserAtStart } from '../../utils/describe-field';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { getRecipientFieldsWhereInput } from '../../utils/recipient-queries';
 import { assertRecipientNotExpired } from '../../utils/recipients';
+import { splitSignatureValue } from '../../utils/split-signature-value';
 import { validateFieldAuth } from '../document/validate-field-auth';
+import { assertSignatureImageDecodes } from '../pdf/assert-signature-image';
 import { assertSenderNotDisabled } from '../user/assert-user-not-disabled';
+import { isAssistantSigningForAnother } from './assistant-signature-rule';
 import { lockEnvelopeForFieldWrite } from './lock-field-write';
 
 /**
@@ -147,11 +152,8 @@ export const signFieldWithToken = async ({
     });
   }
 
-  if (
-    field.type === FieldType.SIGNATURE &&
-    recipient.role === RecipientRole.ASSISTANT &&
-    field.recipientId !== recipient.id
-  ) {
+  // Solid Ten Sign (audit 2, A2-28): every signature field type, FREE_SIGNATURE included.
+  if (isAssistantSigningForAnother({ actor: recipient, field })) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {
       message: 'Assistant recipients cannot sign signature fields',
     });
@@ -173,15 +175,21 @@ export const signFieldWithToken = async ({
     },
   });
 
+  // Solid Ten Sign (audit 2, A2-27 review): a read-only EMAIL/NAME/INITIALS field stores the
+  // owner's own value, whatever the page sent (it may send the account name or an edited name).
+  const signedValue = getReadOnlyIdentityValue(field, field.recipient) ?? value;
+
   // Solid Ten Sign (L round 2): the one set of value rules every signing route uses
   // (field-value-rules.ts), in the representation this envelope stores.
   const valueCheck = checkFieldValue({
     field,
-    value,
+    value: signedValue,
     representation: representationForVersion(envelope.internalVersion),
     isRequired: isRequiredField(field),
     isBase64,
     typedSignatureEnabled: documentMeta?.typedSignatureEnabled,
+    // Solid Ten Sign (audit 2, A2-27): the field's owner, for read-only EMAIL/NAME/INITIALS.
+    recipient: field.recipient,
   });
 
   if (valueCheck.result === 'refused') {
@@ -190,10 +198,20 @@ export const signFieldWithToken = async ({
 
   const isSignatureField = field.type === FieldType.SIGNATURE || field.type === FieldType.FREE_SIGNATURE;
 
-  let customText = !isSignatureField ? value : undefined;
+  let customText = !isSignatureField ? signedValue : undefined;
 
-  const signatureImageAsBase64 = isSignatureField && isBase64 ? value : undefined;
-  const typedSignature = isSignatureField && !isBase64 ? value : undefined;
+  // Solid Ten Sign (audit 2, A2-43 review): a typed value is bounded at the storage point too.
+  const { signatureImageAsBase64, typedSignature } = splitSignatureValue({
+    isSignatureField,
+    isImage: Boolean(isBase64),
+    value,
+    fieldName: describeFieldForUserAtStart(field),
+  });
+
+  // Solid Ten Sign (audit 2, A2-2/A2-41): decode the image once, as the seal will.
+  if (signatureImageAsBase64) {
+    await assertSignatureImageDecodes(signatureImageAsBase64, describeFieldForUserAtStart(field));
+  }
 
   if (field.type === FieldType.DATE) {
     customText = DateTime.now()
@@ -205,7 +223,12 @@ export const signFieldWithToken = async ({
 
   return await prisma.$transaction(async (tx) => {
     // Solid Ten Sign (AUD-C2): under the envelope lock, both recipients must still be NOT_SIGNED.
-    await lockEnvelopeForFieldWrite(tx, { envelopeId: envelope.id, recipientIds: [recipient.id, field.recipientId] });
+    await lockEnvelopeForFieldWrite(tx, {
+      envelopeId: envelope.id,
+      recipientIds: [recipient.id, field.recipientId],
+      token,
+      fieldId: field.id,
+    });
 
     const updatedField = await tx.field.update({
       where: {

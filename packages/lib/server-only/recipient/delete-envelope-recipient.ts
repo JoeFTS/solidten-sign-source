@@ -14,6 +14,7 @@ import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { lockEnvelopeForRecipientChange } from '../envelope/envelope-transition-lock';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertRecipientChangeAllowed } from './assert-recipient-change-allowed';
+import { isSealDueAfterRecipientChange, queueSealAfterRecipientChange } from './seal-after-recipient-change';
 
 export interface DeleteEnvelopeRecipientOptions {
   userId: number;
@@ -109,7 +110,7 @@ export const deleteEnvelopeRecipient = async ({
     teamId,
   });
 
-  const deletedRecipient = await prisma.$transaction(async (tx) => {
+  const { deletedRecipient, isSealDue } = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
 
     // Solid Ten Sign (FS2-C1): lock, and refuse when the recipient signed or declined since it
@@ -132,13 +133,20 @@ export const deleteEnvelopeRecipient = async ({
       });
     }
 
-    return await tx.recipient.delete({
+    const deleted = await tx.recipient.delete({
       where: {
         id: recipientId,
         envelope: envelopeWhereInput,
       },
     });
+
+    // Solid Ten Sign (audit 2, A2-34): removing the last pending signer leaves the rest signed.
+    return { deletedRecipient: deleted, isSealDue: await isSealDueAfterRecipientChange(tx, envelope) };
   });
+
+  if (isSealDue) {
+    await queueSealAfterRecipientChange({ envelope, requestMetadata: requestMetadata.requestMetadata });
+  }
 
   const isRecipientRemovedEmailEnabled = extractDerivedDocumentEmailSettings(envelope.documentMeta).recipientRemoved;
 

@@ -239,8 +239,27 @@ export class AuthClient {
       }
     },
 
+    /** Solid Ten Sign (A2-26): the link's account (masked) and any other account signed in now. */
+    inspect: async (data: { token: string }) => {
+      const response = await this.client['email-link'].inspect.$post({ json: data });
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
+
+      return response.json();
+    },
+
     /** Exchange the token from an emailed link for a session. */
-    signIn: async (data: { token: string; totpCode?: string; backupCode?: string; redirectPath?: string }) => {
+    signIn: async (data: {
+      token: string;
+      totpCode?: string;
+      backupCode?: string;
+      confirmSwitch?: boolean;
+      redirectPath?: string;
+    }) => {
       const { redirectPath, ...json } = data;
 
       const response = await this.client['email-link'].authorize.$post({ json });

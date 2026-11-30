@@ -1,5 +1,6 @@
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEmailAccessCodeDailyLockedMessage } from '@documenso/lib/server-only/2fa/email/constants';
 import { type TRecipientAccessAuth, ZDocumentAccessAuthSchema } from '@documenso/lib/types/document-auth';
 import { fieldsContainUnsignedRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { describeSigningRefusal } from '@documenso/lib/utils/signing-refusal';
@@ -192,7 +193,9 @@ export const DocumentSigningCompleteDialog = ({
 
         setTwoFactorValidationError(
           isCodeLocked
-            ? 'Too many wrong codes. Request a new code and try again.'
+            ? isEmailAccessCodeDailyLockedMessage(err.message)
+              ? err.message
+              : 'Too many wrong codes. Request a new code and try again.'
             : 'Invalid verification code. Please try again.',
         );
         setShowTwoFactorForm(true);

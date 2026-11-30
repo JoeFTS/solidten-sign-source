@@ -21,6 +21,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapFieldToLegacyField } from '../../utils/fields';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertFieldLogicAllowed, toFieldLogicDefinitions } from '../field-logic/assert-field-logic';
+import { assertFieldSaveWithinLimit } from './field-count-limit';
 
 export type SetFieldsForTemplateOptions = {
   userId: number;
@@ -77,6 +78,14 @@ export const setFieldsForTemplate = async ({ userId, teamId, id, fields }: SetFi
   const removedFields = existingFields.filter(
     (existingField) => !fields.find((field) => field.id === existingField.id),
   );
+
+  // Solid Ten Sign (A2-30): a save replaces the envelope's fields with this list. An oversized
+  // envelope may only shrink, at most MAX_FIELDS_PER_ENVELOPE removed per save (A2-30 review).
+  assertFieldSaveWithinLimit({
+    existingCount: existingFields.length,
+    nextCount: fields.length,
+    removedCount: removedFields.length,
+  });
 
   const linkedFields = fields.map((field) => {
     const existing = existingFields.find((existingField) => existingField.id === field.id);

@@ -26,12 +26,14 @@ export const createEmbeddingDocumentRoute = procedure
         });
       }
 
-      const apiToken = await verifyEmbeddingPresignToken({ token: presignToken });
+      const apiToken = await verifyEmbeddingPresignToken({ token: presignToken, requireUnscoped: true });
 
       const { title, documentDataId, externalId, recipients, meta } = input;
 
       const envelope = await createEnvelope({
         internalVersion: 1,
+        // Solid Ten Sign (A2-7): the id is from the body; only the caller's own upload is linked.
+        documentDataFromCaller: true,
         data: {
           type: EnvelopeType.DOCUMENT,
           title,

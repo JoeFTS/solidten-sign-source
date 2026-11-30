@@ -1,4 +1,7 @@
+import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
+import { AppError } from '@documenso/lib/errors/app-error';
 import type { TRetentionSettings } from '@documenso/lib/utils/retention';
+import { canSetDeletingRetentionRule, getRetentionRefusalMessage } from '@documenso/lib/utils/st-retention-form-rules';
 import { trpc } from '@documenso/trpc/react';
 import type { TLifecycleSettingsScope } from '@documenso/trpc/server/lifecycle-router/lifecycle-settings.types';
 import { useToast } from '@documenso/ui/primitives/use-toast';
@@ -13,6 +16,7 @@ import { RetentionPreferencesForm } from '~/components/forms/retention-preferenc
 import { CommentSettingsSection } from '~/components/general/comments/comment-settings-section';
 import { InPersonSettingsSection } from '~/components/general/in-person/in-person-settings-section';
 import { SettingsHeader } from '~/components/general/settings-header';
+import { useOptionalCurrentTeam } from '~/providers/team';
 
 export type LifecycleSettingsPageProps = {
   scope: TLifecycleSettingsScope;
@@ -27,6 +31,15 @@ export const LifecycleSettingsPage = ({ scope }: LifecycleSettingsPageProps) => 
   const utils = trpc.useUtils();
 
   const canInherit = scope.type === 'team';
+
+  // Solid Ten Sign (A2-38 review): mirror the server rule, so a manager sees what they may do.
+  const currentTeam = useOptionalCurrentTeam();
+  const currentOrganisation = useOptionalCurrentOrganisation();
+  const canSetDeletingRule = canSetDeletingRetentionRule({
+    scopeType: scope.type,
+    teamRole: currentTeam?.currentTeamRole,
+    organisationRole: currentOrganisation?.currentOrganisationRole,
+  });
 
   const { data, isLoading } = trpc.lifecycle.getSettings.useQuery({ scope });
 
@@ -62,9 +75,12 @@ export const LifecycleSettingsPage = ({ scope }: LifecycleSettingsPageProps) => 
         title: t`Retention settings updated`,
       });
     } catch (err) {
+      // Solid Ten Sign (A2-38 review): a refused save says why (not an admin, below the minimum).
+      const refusal = getRetentionRefusalMessage(AppError.parseError(err));
+
       toast({
-        title: t`Something went wrong!`,
-        description: t`We could not save your settings. Please try again.`,
+        title: refusal ? t`Retention settings not saved` : t`Something went wrong!`,
+        description: refusal ?? t`We could not save your settings. Please try again.`,
         variant: 'destructive',
       });
 
@@ -132,6 +148,7 @@ export const LifecycleSettingsPage = ({ scope }: LifecycleSettingsPageProps) => 
         <RetentionPreferencesForm
           scope={scope}
           canInherit={canInherit}
+          canSetDeletingRule={canSetDeletingRule}
           settings={values.retentionSettings}
           onFormSubmit={onRetentionSubmit}
         />

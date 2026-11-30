@@ -3,13 +3,20 @@ import type { JWTPayload } from 'jose';
 import { decodeJwt, jwtVerify } from 'jose';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
+import { isPresignScopeAllowedToCreate, PRESIGN_SCOPED_CREATE_MESSAGE } from './presign-create-scope';
 
 export type VerifyEmbeddingPresignTokenOptions = {
   token: string;
   scope?: string;
+  /** Solid Ten Sign (A2-29): refuse a token scoped to one envelope (the create paths). */
+  requireUnscoped?: boolean;
 };
 
-export const verifyEmbeddingPresignToken = async ({ token, scope }: VerifyEmbeddingPresignTokenOptions) => {
+export const verifyEmbeddingPresignToken = async ({
+  token,
+  scope,
+  requireUnscoped,
+}: VerifyEmbeddingPresignTokenOptions) => {
   // First decode the JWT to get the claims without verification
   let decodedToken: JWTPayload;
 
@@ -87,6 +94,12 @@ export const verifyEmbeddingPresignToken = async ({ token, scope }: VerifyEmbedd
   if (audienceId !== apiToken.teamId && audienceId !== apiToken.userId) {
     throw new AppError(AppErrorCode.UNAUTHORIZED, {
       message: 'Invalid presign token: API token does not match audience',
+    });
+  }
+
+  if (requireUnscoped && !isPresignScopeAllowedToCreate(decodedToken.scope)) {
+    throw new AppError(AppErrorCode.UNAUTHORIZED, {
+      message: PRESIGN_SCOPED_CREATE_MESSAGE,
     });
   }
 

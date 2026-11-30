@@ -67,8 +67,9 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
           </AlertTitle>
           <AlertDescription className="mr-2">
             <Trans>
-              Delete your account and all its contents, including completed documents. This action is irreversible and
-              will cancel your subscription, so proceed with caution.
+              Delete your account. In the organisations you own, drafts and templates are deleted and documents out for
+              signing are cancelled. This action is irreversible and will cancel your subscription, so proceed with
+              caution.
             </Trans>
           </AlertDescription>
         </div>
@@ -103,8 +104,12 @@ export const AccountDeleteDialog = ({ className }: AccountDeleteDialogProps) => 
 
                 <DialogDescription>
                   <Trans>
-                    Solid Ten Sign will delete <span className="font-semibold">all of your documents</span>, along with all
-                    of your completed documents, signatures, and all other resources belonging to your Account.
+                    In the organisations you own, Solid Ten Sign deletes all drafts, templates and other resources.{' '}
+                    <span className="font-semibold">Documents out for signing are cancelled.</span> Their signers can no
+                    longer sign, and they are not told. Rejected and completed documents are kept: their recipients can
+                    still open them through their own links, but share links stop working. You can no longer reach these
+                    documents; the server administrator can. In a team of an organisation you do not own, your documents
+                    and templates are not deleted: they pass to the organisation owner.
                   </Trans>
                 </DialogDescription>
               </DialogHeader>

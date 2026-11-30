@@ -27,6 +27,8 @@ import { assertAssistantRolesAllowedOnEnvelope } from './assert-assistant-signin
 import { assertNewRecipientEmailsAvailable } from './assert-new-recipient-emails';
 import { assertRecipientChangeAllowed, keepsRecipientStatus } from './assert-recipient-change-allowed';
 import { resolveReplacedRecipientSigningOrders } from './assign-omitted-recipient-signing-orders';
+import { assertRecipientAddAllowedForStatus, deleteRemovedRecipientsUnderLock } from './recipient-removal-under-lock';
+import { isSealDueAfterRecipientChange, queueSealAfterRecipientChange } from './seal-after-recipient-change';
 
 export interface SetDocumentRecipientsOptions {
   userId: number;
@@ -178,19 +180,25 @@ export const setDocumentRecipients = async ({
     })),
   });
 
-  const persistedRecipients = await prisma.$transaction(async (tx) => {
+  const { persistedRecipients, isSealDue } = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
 
     // Solid Ten Sign (FS2-C1): lock, and refuse when a recipient being edited or removed signed,
     // declined or got a new link since it was read.
-    await lockEnvelopeForRecipientChange(tx, envelope.id, [
+    const lockedStatus = await lockEnvelopeForRecipientChange(tx, envelope.id, [
       ...linkedRecipients.flatMap((recipient) =>
         recipient._persisted && recipient.canPersistedRecipientBeModified ? [recipient._persisted] : [],
       ),
       ...removedRecipients,
     ]);
 
-    return await Promise.all(
+    // Solid Ten Sign (audit 2, A2-20): no new recipient once the seal moved the document on.
+    assertRecipientAddAllowedForStatus({
+      status: lockedStatus,
+      isAdding: linkedRecipients.some((recipient) => !recipient._persisted),
+    });
+
+    const upsertedRecipients = await Promise.all(
       linkedRecipients.map(async (recipient) => {
         let authOptions = ZRecipientAuthOptionsSchema.parse(recipient._persisted?.authOptions);
 
@@ -316,18 +324,14 @@ export const setDocumentRecipients = async ({
         };
       }),
     );
-  });
 
-  await emailChanges.notify(requestMetadata);
-
-  if (removedRecipients.length > 0) {
-    await prisma.$transaction(async (tx) => {
-      await tx.recipient.deleteMany({
-        where: {
-          id: {
-            in: removedRecipients.map((recipient) => recipient.id),
-          },
-        },
+    // Solid Ten Sign (audit 2, A2-42): the removal runs in this locked transaction, after the
+    // re-check above, and only removes a recipient who has not signed (a CC row is SIGNED by
+    // design). Before, it ran in a second, unlocked transaction after the mail was sent.
+    if (removedRecipients.length > 0) {
+      await deleteRemovedRecipientsUnderLock(tx, {
+        envelopeId: envelope.id,
+        recipientIds: removedRecipients.map((recipient) => recipient.id),
       });
 
       await tx.documentAuditLog.createMany({
@@ -345,8 +349,23 @@ export const setDocumentRecipients = async ({
           }),
         ),
       });
-    });
+    }
 
+    // Solid Ten Sign (audit 2, A2-34): the change may leave every remaining signer signed.
+    return {
+      persistedRecipients: upsertedRecipients,
+      isSealDue: await isSealDueAfterRecipientChange(tx, envelope),
+    };
+  });
+
+  // Runs after the transaction commits.
+  await emailChanges.notify(requestMetadata);
+
+  if (isSealDue) {
+    await queueSealAfterRecipientChange({ envelope, requestMetadata: requestMetadata.requestMetadata });
+  }
+
+  if (removedRecipients.length > 0) {
     const isRecipientRemovedEmailEnabled = extractDerivedDocumentEmailSettings(envelope.documentMeta).recipientRemoved;
 
     if (isRecipientRemovedEmailEnabled) {

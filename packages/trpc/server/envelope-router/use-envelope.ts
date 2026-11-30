@@ -1,6 +1,7 @@
 import { getServerLimits } from '@documenso/ee/server-only/limits/server';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { sendDocument } from '@documenso/lib/server-only/document/send-document';
+import { mintUploadDocumentDataId } from '@documenso/lib/server-only/document-data/st-document-data-binding';
 import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
 import { discardUnsentDraft } from '@documenso/lib/server-only/template/discard-unsent-draft';
@@ -79,6 +80,7 @@ export const useEnvelopeRoute = authenticatedProcedure
         // We disable flattening here since `createDocumentFromTemplate` will handle it.
         const { documentData } = await putNormalizedPdfFileServerSide(file, {
           flattenForm: false,
+          documentDataId: mintUploadDocumentDataId(user.id),
         });
 
         return {

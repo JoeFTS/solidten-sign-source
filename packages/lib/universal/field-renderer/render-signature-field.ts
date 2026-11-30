@@ -4,6 +4,7 @@ import { DEFAULT_SIGNATURE_TEXT_FONT_SIZE, getSignatureFontFamily } from '../../
 import { AppError } from '../../errors/app-error';
 import type { TSignatureFieldMeta } from '../../types/field-meta';
 import { resolveFieldOverflowMode } from '../../types/field-meta';
+import { checkSignatureImageDataUrl } from '../../utils/signer-input-limits';
 import { calculateOverflowLayout } from './calculate-overflow-layout';
 import { createFieldHoverInteraction, upsertFieldGroup, upsertFieldRect } from './field-generic-items';
 import type { FieldToRender, RenderFieldElementOptions } from './field-renderer';
@@ -104,8 +105,22 @@ const createSignatureImage = (signatureImageAsBase64: string, fieldWidth: number
     throw new Error('Skia image not found');
   }
 
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-  const img = new SkiaImage(signatureImageAsBase64) as unknown as HTMLImageElement;
+  // Solid Ten Sign (audit 2, A2-2/A2-41): an image out of bounds or undecodable is drawn as an
+  // empty image, so one bad stored value cannot stop the process or fail the seal for good.
+  let img: HTMLImageElement | null = null;
+
+  if (checkSignatureImageDataUrl(signatureImageAsBase64).ok) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+      img = new SkiaImage(signatureImageAsBase64) as unknown as HTMLImageElement;
+    } catch {
+      img = null;
+    }
+  }
+
+  if (!img || !img.width || !img.height) {
+    return new Konva.Image({ image: undefined, x: 0, y: 0, width: fieldWidth, height: fieldHeight, listening: false });
+  }
 
   return new Konva.Image({
     image: img,

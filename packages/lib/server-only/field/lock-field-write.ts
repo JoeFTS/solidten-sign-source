@@ -10,6 +10,7 @@ import {
   RECIPIENT_ALREADY_ACTED_MESSAGE,
 } from '../envelope/envelope-transition-lock';
 import { applyFieldLogic } from '../field-logic/apply-field-logic';
+import { isFieldWriteStillHeld } from './field-write-holder';
 
 /**
  * Solid Ten Sign (AUD-C2): a field write by link token (insert or uninsert) runs under the
@@ -22,7 +23,20 @@ import { applyFieldLogic } from '../field-logic/apply-field-logic';
  */
 export const lockEnvelopeForFieldWrite = async (
   tx: Prisma.TransactionClient,
-  { envelopeId, recipientIds }: { envelopeId: string; recipientIds: number[] },
+  {
+    envelopeId,
+    recipientIds,
+    token,
+    fieldId,
+  }: {
+    envelopeId: string;
+    /** [acting recipient id, field's recipient id as read before the lock]. */
+    recipientIds: [number, number];
+    /** Solid Ten Sign (audit 2, A2-10): the link token the request presented. */
+    token: string;
+    /** Solid Ten Sign (audit 2, A2-10): the field the request writes. */
+    fieldId: number;
+  },
 ) => {
   await lockPendingEnvelope(tx, envelopeId);
 
@@ -30,12 +44,25 @@ export const lockEnvelopeForFieldWrite = async (
 
   const recipients = await tx.recipient.findMany({
     where: { envelopeId, id: { in: recipientIds } },
-    select: { id: true, signingStatus: true },
+    select: { id: true, signingStatus: true, token: true },
+  });
+
+  // Solid Ten Sign (audit 2, A2-10): a handover between the unlocked read and this lock rotates
+  // the token or moves the field; the old link must not write into the new person's slot.
+  const lockedField = await tx.field.findFirst({
+    where: { id: fieldId, envelopeId },
+    select: { recipientId: true },
   });
 
   const isOpen =
     recipients.length === new Set(recipientIds).size &&
-    recipients.every((recipient) => recipient.signingStatus === SigningStatus.NOT_SIGNED);
+    recipients.every((recipient) => recipient.signingStatus === SigningStatus.NOT_SIGNED) &&
+    isFieldWriteStillHeld({
+      actor: recipients.find((recipient) => recipient.id === recipientIds[0]),
+      presentedToken: token,
+      field: lockedField,
+      expectedFieldRecipientId: recipientIds[1],
+    });
 
   if (!isOpen) {
     throw new AppError(AppErrorCode.INVALID_REQUEST, {

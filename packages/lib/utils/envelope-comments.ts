@@ -50,6 +50,9 @@ export const COMMENTS_CLOSED_MESSAGES: Record<CommentsClosedReason, string> = {
   DELETED: 'Comments are closed because the document was deleted.',
 };
 
+/** Solid Ten Sign (A2-22): shown to a signer whose signing link has expired. */
+export const RECIPIENT_EXPIRED_COMMENTS_MESSAGE = 'Comments are closed because your signing link has expired.';
+
 /**
  * Comments are open only while the document waits for signatures.
  *

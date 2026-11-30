@@ -8,6 +8,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { lockEnvelopeForSenderFieldChange } from './lock-envelope-for-sender-field-change';
 
 export interface DeleteDocumentFieldOptions {
   userId: number;
@@ -87,6 +88,9 @@ export const deleteDocumentField = async ({ userId, teamId, fieldId, requestMeta
 
   return await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
+
+    // Solid Ten Sign (audit 2, A2-23): re-check under the lock the signer's write takes.
+    await lockEnvelopeForSenderFieldChange(tx, { envelopeId: envelope.id, recipientIds: [recipient.id] });
 
     const deletedField = await tx.field.delete({
       where: {

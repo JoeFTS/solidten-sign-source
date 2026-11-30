@@ -541,17 +541,10 @@ export const generateSampleWebhookPayload = (event: WebhookTriggerEvents, webhoo
     };
   }
 
+  // Solid Ten (A2-39 review): a purge notice carries ids and counts only, never a document. Its
+  // sample is buildSamplePurgeWebhookData (retention/purge-webhook-payload.ts).
   if (event === WebhookTriggerEvents.DOCUMENT_PURGED) {
-    return {
-      event,
-      payload: {
-        ...basePayload,
-        status: DocumentStatus.COMPLETED,
-        completedAt: new Date(now.getTime() - 400 * 24 * 60 * 60 * 1000),
-      },
-      createdAt: now.toISOString(),
-      webhookEndpoint: webhookUrl,
-    };
+    throw new Error('A purge notice has no document sample. Use buildSamplePurgeWebhookData.');
   }
 
   if (event === WebhookTriggerEvents.DOCUMENT_COMMENT_CREATED) {

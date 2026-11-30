@@ -1,5 +1,6 @@
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isEmailAccessCodeDailyLockedMessage } from '@documenso/lib/server-only/2fa/email/constants';
 import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
@@ -98,7 +99,8 @@ export function DocumentSigningRejectDialog({
         window.location.href = `/sign/${token}/rejected`;
       }
     } catch (err) {
-      const errorCode = AppError.parseError(err).code;
+      const parsedError = AppError.parseError(err);
+      const errorCode = parsedError.code;
 
       // Solid Ten Sign (AUD-14): a wrong or locked code is shown in the code form.
       if (accessAuthOptions && errorCode === AppErrorCode.TWO_FACTOR_AUTH_FAILED) {
@@ -108,7 +110,11 @@ export function DocumentSigningRejectDialog({
       }
 
       if (accessAuthOptions && errorCode === AppErrorCode.TOO_MANY_REQUESTS) {
-        setAccessCodeError(t`Too many wrong codes. Request a new code and try again.`);
+        setAccessCodeError(
+          isEmailAccessCodeDailyLockedMessage(parsedError.message)
+            ? parsedError.message
+            : t`Too many wrong codes. Request a new code and try again.`,
+        );
 
         return;
       }

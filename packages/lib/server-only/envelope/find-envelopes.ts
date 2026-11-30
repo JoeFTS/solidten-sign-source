@@ -8,6 +8,7 @@ import type { FindResultResponse } from '../../types/search-params';
 import { maskRecipientTokensForDocument } from '../../utils/mask-recipient-tokens-for-document';
 import { getTeamById } from '../team/get-team';
 import { hasExpiredRecipient } from './query-helpers';
+import { teamEmailInboxBranch } from './team-email-inbox-branch';
 
 export type FindEnvelopesOptions = {
   userId: number;
@@ -58,28 +59,6 @@ type EnvelopeQueryBuilder = SelectQueryBuilder<DB, 'Envelope', any>;
 
 // Expression builder type scoped to Envelope table context.
 type EnvelopeExpressionBuilder = ExpressionBuilder<DB, 'Envelope'>;
-type RecipientExpressionBuilder = ExpressionBuilder<DB, 'Recipient'>;
-
-/**
- * Reusable EXISTS subquery: checks that a Recipient row exists for the given
- * envelope with the given email, plus optional extra conditions.
- */
-const recipientExists = (
-  eb: EnvelopeExpressionBuilder,
-  email: string,
-  extra?: (qb: RecipientExpressionBuilder) => Expression<SqlBool>,
-) => {
-  let sub = eb
-    .selectFrom('Recipient')
-    .whereRef('Recipient.envelopeId', '=', 'Envelope.id')
-    .where('Recipient.email', '=', email);
-
-  if (extra) {
-    sub = sub.where(extra);
-  }
-
-  return eb.exists(sub.select(sql.lit(1).as('one')));
-};
 
 /**
  * Reusable EXISTS subquery: checks that the envelope's sender (User) has the given email.
@@ -236,8 +215,8 @@ export const findEnvelopes = async ({
     if (teamEmail) {
       // Docs sent by the team email user
       accessBranches.push(senderEmailIs(eb, teamEmail, { teamId: team.id, visibilities: allowedVisibilities }));
-      // Docs received by the team email
-      accessBranches.push(recipientExists(eb, teamEmail));
+      // Docs received by the team email: what the mailbox's own inbox shows (Solid Ten A2-8)
+      accessBranches.push(teamEmailInboxBranch(eb, teamEmail));
     }
 
     return eb.or(accessBranches);

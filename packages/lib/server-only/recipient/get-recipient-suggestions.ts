@@ -1,6 +1,8 @@
-import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
-import { EnvelopeType, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+
+import { getTeamById } from '../team/get-team';
+import { buildRecipientSuggestionEnvelopeWhere } from './recipient-suggestion-access';
 
 export type GetRecipientSuggestionsOptions = {
   userId: number;
@@ -9,6 +11,14 @@ export type GetRecipientSuggestionsOptions = {
 };
 
 export const getRecipientSuggestions = async ({ userId, teamId, query }: GetRecipientSuggestionsOptions) => {
+  // Solid Ten (A2-35): the caller's role decides which documents feed the suggestions. A caller who
+  // is not in the team (or teamId -1) gets no suggestions, as before.
+  const team = await getTeamById({ userId, teamId }).catch(() => null);
+
+  if (!team) {
+    return [];
+  }
+
   const trimmedQuery = query.trim();
 
   const nameEmailFilter = trimmedQuery
@@ -32,10 +42,7 @@ export const getRecipientSuggestions = async ({ userId, teamId, query }: GetReci
 
   const recipients = await prisma.recipient.findMany({
     where: {
-      envelope: {
-        type: EnvelopeType.DOCUMENT,
-        team: buildTeamWhereQuery({ teamId, userId }),
-      },
+      envelope: buildRecipientSuggestionEnvelopeWhere({ userId, teamId: team.id, teamRole: team.currentTeamRole }),
       ...nameEmailFilter,
     },
     select: {

@@ -22,6 +22,7 @@ import { ZRecipientEmailSchema } from '@documenso/lib/types/recipient';
 import { ZFindResultResponse, ZFindSearchParamsSchema } from '@documenso/lib/types/search-params';
 import { ZTemplateLiteSchema, ZTemplateManySchema, ZTemplateSchema } from '@documenso/lib/types/template';
 import { zSingleLineText } from '@documenso/lib/utils/safe-text';
+import { SIGNED_FIELD_VALUES_MAX } from '@documenso/lib/utils/signer-input-limits';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { LegacyTemplateDirectLinkSchema } from '@documenso/prisma/types/template-legacy-schema';
 import { ZDocumentExternalIdSchema } from '@documenso/trpc/server/document-router/schema';
@@ -79,7 +80,8 @@ export const ZCreateDocumentFromDirectTemplateRequestSchema = z.object({
   directRecipientEmail: zEmail().max(254),
   directTemplateToken: z.string().min(1),
   directTemplateExternalId: z.string().optional(),
-  signedFieldValues: z.array(ZSignFieldWithTokenMutationSchema),
+  // Solid Ten Sign (audit 2, A2-1): a bounded list (the input shape guard stops a huge one first).
+  signedFieldValues: z.array(ZSignFieldWithTokenMutationSchema).max(SIGNED_FIELD_VALUES_MAX),
   templateUpdatedAt: z.date(),
   nextSigner: z
     .object({

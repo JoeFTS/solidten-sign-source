@@ -71,7 +71,10 @@ export const AdminUserDeleteDialog = ({ className, user }: AdminUserDeleteDialog
           <AlertTitle>Delete Account</AlertTitle>
           <AlertDescription className="mr-2">
             <Trans>
-              Delete the users account and all its contents. This action is irreversible and will cancel their
+              Delete the user's account. In the organisations the user owns, drafts, templates and other resources are
+              deleted, documents out for signing are cancelled (their signers are not told), and rejected and completed
+              documents move to the deleted-account service account. In teams of other organisations, the user's
+              documents and templates pass to the organisation owner. This action is irreversible and will cancel their
               subscription, so proceed with caution.
             </Trans>
           </AlertDescription>

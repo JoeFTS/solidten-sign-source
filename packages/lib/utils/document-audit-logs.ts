@@ -804,6 +804,11 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
       return { anonymous: message, you: message, user: message };
     })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_ACCESS_AUTH_2FA_UNLOCKED }, ({ data }) => ({
+      anonymous: msg`The wrong access codes for ${data.recipientEmail} were cleared when the document was sent again`,
+      you: msg`You cleared the wrong access codes for ${data.recipientEmail} by sending the document again`,
+      user: msg`${user} cleared the wrong access codes for ${data.recipientEmail} by sending the document again`,
+    }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.EMAIL_NOT_DELIVERED }, ({ data }) => {
       const message =
         data.reason === 'LIMIT'
@@ -842,6 +847,21 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       const message = msg`A visitor could not submit the direct link form: ${data.problem}`;
 
       return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.RECIPIENT_DEADLINE_RENEWED }, ({ data }) => {
+      const who = data.recipientName || data.recipientEmail;
+
+      return data.wasExpired
+        ? {
+            anonymous: msg`The expired signing deadline for ${who} was renewed`,
+            you: msg`You renewed the expired signing deadline for ${who}`,
+            user: msg`${user} renewed the expired signing deadline for ${who}`,
+          }
+        : {
+            anonymous: msg`The signing deadline for ${who} was renewed`,
+            you: msg`You renewed the signing deadline for ${who}`,
+            user: msg`${user} renewed the signing deadline for ${who}`,
+          };
     })
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_SEAL_FAILED }, ({ data }) => {
       const message = msg`The final PDF could not be made after ${data.attempts} attempts. Solid Ten Sign keeps trying for 6 hours`;

@@ -20,6 +20,7 @@ import { RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLog } from '../../types/document-audit-logs';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
+import { capCertificateText } from '../../utils/signer-input-limits';
 import { ensureFontLibrary } from './helpers';
 
 export type AuditLogRecipient = {
@@ -96,7 +97,8 @@ const renderOverviewCardLabels = (options: RenderOverviewCardLabelAndTextOptions
       y: label.height() + labelYSpacing,
       width: width - label.width(),
       fontFamily: 'Inter',
-      text,
+      // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process.
+      text: capCertificateText(text),
       fill: textForeground,
       wrap: 'char',
       fontSize: textSm,
@@ -157,7 +159,8 @@ const renderVerticalLabelAndText = (options: RenderVerticalLabelAndTextOptions) 
     align: align ?? 'left',
     fontFamily: textFontFamily ?? 'Inter',
     width,
-    text: text,
+    // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process.
+    text: capCertificateText(text),
     fontSize: textXs,
     fill: textForeground,
   });
@@ -341,7 +344,8 @@ const renderRow = (options: RenderRowOptions) => {
     x: indicatorWidth + indicatorPaddingRight,
     y: auditLogTypeText.height() + 4,
     width: columnWidth - indicatorWidth - indicatorPaddingRight,
-    text: formatDocumentAuditLogAction(i18n, auditLog).description,
+    // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process.
+    text: capCertificateText(formatDocumentAuditLogAction(i18n, auditLog).description),
     fontFamily: 'Inter',
     fontSize: textSm,
     fill: textForeground,

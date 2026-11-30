@@ -9,6 +9,7 @@ import { DOCUMENSO_ENCRYPTION_KEY } from '@documenso/lib/constants/crypto';
 import { generateTwoFactorTokenFromEmail } from '@documenso/lib/server-only/2fa/email/generate-2fa-token-from-email';
 import { enableTwoFactorAuthentication } from '@documenso/lib/server-only/2fa/enable-2fa';
 import { setupTwoFactorAuthentication } from '@documenso/lib/server-only/2fa/setup-2fa';
+import { createApiToken } from '@documenso/lib/server-only/public-api/create-api-token';
 import { symmetricDecrypt } from '@documenso/lib/universal/crypto';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { prisma } from '@documenso/prisma';
@@ -306,14 +307,22 @@ test('[AUD-3 follow-up 2]: a locked device is signed out when its in-person row 
   expect(await prisma.inPersonSigningSession.count({ where: { id: sessionId } })).toBe(0);
 
   // The device never becomes the host: the first call is refused, the sign-in is gone.
-  const mint = await trpcPost(
+  // A2-16 review: a host-only mutation with no step-up (apiToken.create now refuses any locked
+  // sign-in by its own step-up, so it would no longer show that the lock held).
+  const hostToken = await createApiToken({
+    userId: user.id,
+    teamId: team.id,
+    tokenName: 'after-delete',
+    expiresIn: null,
+  });
+  const removal = await trpcPost(
     device.request,
-    'apiToken.create',
-    { teamId: team.id, tokenName: 'after-delete', expirationDate: null },
+    'apiToken.delete',
+    { id: hostToken.id, teamId: team.id },
     { 'x-team-id': String(team.id) },
   );
-  expect(mint.ok()).toBe(false);
-  expect(await prisma.apiToken.count({ where: { name: 'after-delete', userId: user.id } })).toBe(0);
+  expect(removal.ok()).toBe(false);
+  expect(await prisma.apiToken.count({ where: { id: hostToken.id } })).toBe(1);
 
   expect(await prisma.session.count({ where: { id: authSessionId } })).toBe(0);
   expect((await trpcGet(device.request, 'apiToken.getMany', undefined, team.id)).status()).toBe(401);
@@ -330,24 +339,39 @@ const RACE_REQUESTS = 8;
 /**
  * Fire `end` together with host-only calls from the locked device, staggered by 0-14 ms,
  * and count the calls that ran as the host.
+ *
+ * A2-16 review: the host-only call is apiToken.delete of a token the host owns. It has no
+ * step-up of its own, so only the in-person lock can refuse it (apiToken.create now refuses
+ * every locked sign-in by its step-up, which would hide a broken lock).
  */
-const raceHostCalls = async (device: APIRequestContext, teamId: number, label: string, end: () => Promise<unknown>) => {
+const raceHostCalls = async (
+  device: APIRequestContext,
+  host: { userId: number; teamId: number },
+  label: string,
+  end: () => Promise<unknown>,
+) => {
   const sleep = async (ms: number) => await new Promise((resolve) => setTimeout(resolve, ms));
+  const { userId, teamId } = host;
 
-  const calls = Array.from({ length: RACE_REQUESTS }, async (_, index) => {
+  const seeded = await Promise.all(
+    Array.from(
+      { length: RACE_REQUESTS },
+      async (_, index) =>
+        await createApiToken({ userId, teamId, tokenName: `race-${label}-${index}`, expiresIn: null }),
+    ),
+  );
+
+  const calls = seeded.map(async (token, index) => {
     await sleep(index * 2);
 
-    return await trpcPost(
-      device,
-      'apiToken.create',
-      { teamId, tokenName: `race-${label}-${index}`, expirationDate: null },
-      { 'x-team-id': String(teamId) },
-    );
+    return await trpcPost(device, 'apiToken.delete', { id: token.id, teamId }, { 'x-team-id': String(teamId) });
   });
 
   const [, ...responses] = await Promise.all([end(), ...calls]);
 
-  return responses.filter((response) => response.ok()).length;
+  const deleted = RACE_REQUESTS - (await prisma.apiToken.count({ where: { id: { in: seeded.map((t) => t.id) } } }));
+
+  return Math.max(deleted, responses.filter((response) => response.ok()).length);
 };
 
 test('[AUD-3 race]: a device call racing a PIN-less end never runs as the host', async ({ browser, request }) => {
@@ -355,6 +379,7 @@ test('[AUD-3 race]: a device call racing a PIN-less end never runs as the host',
 
   const { envelope, user, team } = await seedEmailCodeSigner(request, []);
   const other = await signedInHost(browser, user.email);
+  const host = { userId: user.id, teamId: team.id };
 
   let hostSuccesses = 0;
 
@@ -363,7 +388,7 @@ test('[AUD-3 race]: a device call racing a PIN-less end never runs as the host',
     const byOther = await signedInHost(browser, user.email);
     await startInPerson(byOther.request, envelope.id, team.id);
 
-    hostSuccesses += await raceHostCalls(byOther.request, team.id, `elsewhere-${round}`, async () =>
+    hostSuccesses += await raceHostCalls(byOther.request, host, `elsewhere-${round}`, async () =>
       trpcPost(other.request, 'inPerson.endForEnvelope', { envelopeId: envelope.id }, { 'x-team-id': String(team.id) }),
     );
 
@@ -377,7 +402,7 @@ test('[AUD-3 race]: a device call racing a PIN-less end never runs as the host',
       await trpcPost(byPin.request, 'inPerson.exit', { sessionId, pin: '0000' });
     }
 
-    hostSuccesses += await raceHostCalls(byPin.request, team.id, `pin-${round}`, async () =>
+    hostSuccesses += await raceHostCalls(byPin.request, host, `pin-${round}`, async () =>
       trpcPost(byPin.request, 'inPerson.exit', { sessionId, pin: '0000' }),
     );
 
@@ -387,7 +412,10 @@ test('[AUD-3 race]: a device call racing a PIN-less end never runs as the host',
   console.log(`[AUD-3 race] ${hostSuccesses} of ${RACE_ROUNDS * 2 * RACE_REQUESTS} racing calls ran as the host`);
 
   expect(hostSuccesses).toBe(0);
-  expect(await prisma.apiToken.count({ where: { name: { startsWith: 'race-' }, userId: user.id } })).toBe(0);
+  // Every seeded token is still there: no racing call deleted one as the host.
+  expect(await prisma.apiToken.count({ where: { name: { startsWith: 'race-' }, userId: user.id } })).toBe(
+    RACE_ROUNDS * 2 * RACE_REQUESTS,
+  );
 
   await other.context.close();
 });

@@ -18,6 +18,7 @@ import { assertCompatibleRecipientRole } from '../signature-level/assert-compati
 import { assertAssistantRolesAllowedOnEnvelope } from './assert-assistant-signing-order';
 import { assertNewRecipientEmailsAvailable } from './assert-new-recipient-emails';
 import { assignOmittedRecipientSigningOrders } from './assign-omitted-recipient-signing-orders';
+import { lockEnvelopeForRecipientAdd } from './lock-envelope-for-recipient-add';
 
 export interface CreateEnvelopeRecipientsOptions {
   userId: number;
@@ -92,7 +93,8 @@ export const createEnvelopeRecipients = async ({
 
   const createdRecipients = await prisma.$transaction(async (tx) => {
     // Lock the envelope so concurrent additions allocate distinct signing orders.
-    await tx.$queryRaw`SELECT "id" FROM "Envelope" WHERE "id" = ${envelope.id} FOR UPDATE`;
+    // Solid Ten Sign (audit 2, A2-20): and refuse an add once the seal owns the envelope.
+    await lockEnvelopeForRecipientAdd(tx, envelope.id);
 
     await assertEnvelopeMutable(envelope, tx);
 

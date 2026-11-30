@@ -18,6 +18,11 @@ import { assertEnvelopeMutable } from '@documenso/lib/server-only/envelope/asser
 import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envelope';
 import { getEnvelopeById, getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { deleteDocumentField } from '@documenso/lib/server-only/field/delete-document-field';
+import {
+  assertFieldCountInTransaction,
+  assertFieldCountWithinLimit,
+  lockEnvelopeForFieldCount,
+} from '@documenso/lib/server-only/field/field-count-limit';
 import { updateEnvelopeFields } from '@documenso/lib/server-only/field/update-envelope-fields';
 import {
   assertFieldLogicAllowed,
@@ -1485,6 +1490,9 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
       const existingFields = await prisma.field.findMany({ where: { envelopeId: envelope.id } });
 
+      // Solid Ten Sign (A2-30): the fields it has plus the new ones.
+      assertFieldCountWithinLimit(existingFields.length + fields.length);
+
       await assertFieldLogicAllowed({
         envelope,
         fields: toFieldLogicDefinitions([
@@ -1501,6 +1509,10 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       });
 
       const createdFields = await prisma.$transaction(async (tx) => {
+        // Solid Ten Sign (A2-30 review): parallel adds run one after another and count again here.
+        await lockEnvelopeForFieldCount(tx, envelope.id);
+        await assertFieldCountInTransaction(tx, envelope.id, fields.length);
+
         return Promise.all(
           fields.map(async (fieldData) => {
             const { recipientId, type, pageNumber, pageWidth, pageHeight, pageX, pageY, fieldMeta } = fieldData;

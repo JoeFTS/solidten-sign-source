@@ -8,6 +8,7 @@ import {
   ZFieldWidthSchema,
 } from '@documenso/lib/types/field';
 import { ZFieldAndMetaSchema, ZFieldMetaSchema } from '@documenso/lib/types/field-meta';
+import { SIGNATURE_IMAGE_MAX_LENGTH } from '@documenso/lib/utils/signer-input-limits';
 import { FieldType } from '@prisma/client';
 import { z } from 'zod';
 
@@ -152,7 +153,9 @@ export const ZSetFieldsForTemplateResponseSchema = z.object({
 export const ZSignFieldWithTokenMutationSchema = z.object({
   token: z.string(),
   fieldId: z.number(),
-  value: z.string().trim().optional(),
+  // Solid Ten Sign (audit 2, A2-3/A2-43): the largest value (an image); checkFieldValue applies
+  // the limit of each field type.
+  value: z.string().max(SIGNATURE_IMAGE_MAX_LENGTH).trim().optional(),
   isBase64: z.boolean().optional(),
   authOptions: ZRecipientActionAuthSchema.optional(),
 });

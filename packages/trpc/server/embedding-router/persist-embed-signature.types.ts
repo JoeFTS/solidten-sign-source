@@ -1,5 +1,6 @@
 import { isBase64Image, isPngSignatureDataUrl } from '@documenso/lib/constants/signatures';
 import { ZEmbedClientUserIdSchema } from '@documenso/lib/types/embed-signature';
+import { checkSignatureImageDataUrl } from '@documenso/lib/utils/signer-input-limits';
 import { z } from 'zod';
 
 const IMAGE_SIGNATURE_MAX_LENGTH = 1024 * 1024;
@@ -16,7 +17,8 @@ const ZEmbedSignatureValueSchema = z
   .refine(
     (value) => {
       if (isBase64Image(value)) {
-        return isPngSignatureDataUrl(value);
+        // Solid Ten Sign (audit 2, A2-2/A2-41): also within the byte and pixel limits.
+        return isPngSignatureDataUrl(value) && checkSignatureImageDataUrl(value).ok;
       }
 
       return value.length <= TYPED_SIGNATURE_MAX_LENGTH && !CONTROL_CHARACTER_REGEX.test(value);

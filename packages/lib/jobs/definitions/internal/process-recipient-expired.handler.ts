@@ -1,5 +1,5 @@
 import { prisma } from '@documenso/prisma';
-import { SigningStatus, WebhookTriggerEvents } from '@prisma/client';
+import { WebhookTriggerEvents } from '@prisma/client';
 
 import { triggerWebhook } from '../../../server-only/webhooks/trigger/trigger-webhook';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
@@ -9,6 +9,7 @@ import { jobs } from '../../client';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TProcessRecipientExpiredJobDefinition } from './process-recipient-expired';
 import { isAbandonedExpiryClaim } from './recipient-expiry-claim';
+import { buildExpiryClaimWhere, expiryEventKey, hasAuditEntryForExpiry, isExpiryDue } from './recipient-expiry-event';
 
 export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJobDefinition; io: JobRunIO }) => {
   const { recipientId } = payload;
@@ -17,13 +18,13 @@ export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJo
   // Wrapping in runTask caches the result so that on retry the claim is not
   // re-evaluated and subsequent steps can still proceed.
   const claimedCount = await io.runTask('claim-recipient', async () => {
+    // Solid Ten Sign (A2-31): the current deadline must have passed and the envelope must still be
+    // pending, checked in the same update: a renewal or a handover after queueing stops the job.
+    const now = new Date();
+
     const result = await prisma.recipient.updateMany({
-      where: {
-        id: recipientId,
-        expirationNotifiedAt: null,
-        signingStatus: { notIn: [SigningStatus.SIGNED, SigningStatus.REJECTED] },
-      },
-      data: { expirationNotifiedAt: new Date() },
+      where: buildExpiryClaimWhere(recipientId, now),
+      data: { expirationNotifiedAt: now },
     });
 
     // Solid Ten: a claim whose job died before this task was recorded (the re-run lands here
@@ -55,21 +56,39 @@ export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJo
 
   const { envelope } = recipient;
 
+  // Solid Ten Sign (A2-31): a re-run after a crash uses the cached claim. Check again that this
+  // expiry still holds: the sender may have renewed the deadline or handed the request over since.
+  if (
+    !recipient.expirationNotifiedAt ||
+    !recipient.expiresAt ||
+    !isExpiryDue(
+      { expiresAt: recipient.expiresAt, signingStatus: recipient.signingStatus, envelopeStatus: envelope.status },
+      new Date(),
+    )
+  ) {
+    io.logger.info(`Recipient ${recipientId} is no longer expired (renewed or handed over), skipping`);
+    return;
+  }
+
+  // Solid Ten Sign (A2-32): one expiry is this recipient plus the deadline that passed.
+  const expiredDeadline = recipient.expiresAt.toISOString();
+  const expiryKey = expiryEventKey(recipient.id, recipient.expiresAt);
+
   io.logger.info(`Recipient ${recipientId} (${recipient.email}) expired on envelope ${recipient.envelopeId}`);
 
   // Create audit log entry — wrapped so a retry skips this if it already succeeded.
   // Solid Ten: also skipped when a crash hit after the write but before the task was marked done.
   await io.runTask('create-audit-log', async () => {
-    const existing = await prisma.documentAuditLog.findFirst({
+    const entries = await prisma.documentAuditLog.findMany({
       where: {
         envelopeId: recipient.envelopeId,
         type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_RECIPIENT_EXPIRED,
         data: { path: ['recipientId'], equals: recipient.id },
       },
-      select: { id: true },
+      select: { createdAt: true, data: true },
     });
 
-    if (existing) {
+    if (recipient.expiresAt && hasAuditEntryForExpiry(entries, recipient.expiresAt)) {
       return;
     }
 
@@ -81,6 +100,7 @@ export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJo
           recipientEmail: recipient.email,
           recipientName: recipient.name,
           recipientId: recipient.id,
+          expiredDeadline,
         },
       }),
     });
@@ -102,7 +122,7 @@ export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJo
   // id so a re-run that crashed after enqueueing cannot enqueue a second email.
   await io.runTask('notify-owner', async () => {
     await jobs.triggerJob({
-      id: `recipient-expired-owner-email:${recipient.id}`,
+      id: `recipient-expired-owner-email:${expiryKey}`,
       name: 'send.owner.recipient.expired.email',
       payload: {
         recipientId: recipient.id,
@@ -115,7 +135,7 @@ export const run = async ({ payload, io }: { payload: TProcessRecipientExpiredJo
   // In a task with a fixed id, like the owner email, so a re-run sends it once.
   await io.runTask('notify-signer', async () => {
     await jobs.triggerJob({
-      id: `recipient-expired-signer-notice:${recipient.id}`,
+      id: `recipient-expired-signer-notice:${expiryKey}`,
       name: 'send.solidten.notice.email',
       payload: {
         kind: 'SIGNER_DEADLINE_PASSED',

@@ -16,6 +16,12 @@ import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertFieldLogicAllowed, toFieldLogicDefinitions } from '../field-logic/assert-field-logic';
 import type { BoundingBox } from '../pdf/auto-place-fields';
 import { findTextInPdfIsolated, whiteoutRegionsIsolated } from '../pdf-child/isolated-pdf';
+import {
+  assertFieldCountInTransaction,
+  assertFieldCountWithinLimit,
+  lockEnvelopeForFieldCount,
+} from './field-count-limit';
+import { lockEnvelopeForSenderFieldChange } from './lock-envelope-for-sender-field-change';
 
 type CoordinatePosition = {
   page: number;
@@ -94,6 +100,9 @@ export const createEnvelopeFields = async ({
       message: 'Envelope not found',
     });
   }
+
+  // Solid Ten Sign (A2-30): the fields it has plus the new ones.
+  assertFieldCountWithinLimit(envelope.fields.length + fields.length);
 
   assertEnvelopeMutable(envelope);
 
@@ -277,7 +286,17 @@ export const createEnvelopeFields = async ({
   });
 
   const createdFields = await prisma.$transaction(async (tx) => {
+    // Solid Ten Sign (A2-30 review): parallel adds run one after another and count again here.
+    await lockEnvelopeForFieldCount(tx, envelope.id);
+    await assertFieldCountInTransaction(tx, envelope.id, validatedFields.length);
+
     await assertEnvelopeMutable(envelope, tx);
+
+    // Solid Ten Sign (audit 2, A2-23): re-check under the lock the signer's write takes.
+    await lockEnvelopeForSenderFieldChange(tx, {
+      envelopeId: envelope.id,
+      recipientIds: validatedFields.map((field) => field.recipientId),
+    });
 
     const newlyCreatedFields = await tx.field.createManyAndReturn({
       data: validatedFields.map((field) => ({

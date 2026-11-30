@@ -1,8 +1,13 @@
 import { ZRecipientActionAuthSchema } from '@documenso/lib/types/document-auth';
 import { ZFieldSchema } from '@documenso/lib/types/field';
+import { SIGNATURE_IMAGE_MAX_LENGTH } from '@documenso/lib/utils/signer-input-limits';
 import { FieldType } from '@documenso/prisma/client';
 import SignatureSchema from '@documenso/prisma/generated/zod/modelSchema/SignatureSchema';
 import { z } from 'zod';
+
+// Solid Ten Sign (audit 2, A2-3/A2-43): the largest value (an image); checkFieldValue applies the
+// limit of each field type.
+const zSignerValue = z.string().max(SIGNATURE_IMAGE_MAX_LENGTH).nullable();
 
 export const ZSignEnvelopeFieldValue = z.discriminatedUnion('type', [
   z.object({
@@ -15,27 +20,27 @@ export const ZSignEnvelopeFieldValue = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal(FieldType.NUMBER),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.EMAIL),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.NAME),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.INITIALS),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.TEXT),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.DROPDOWN),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
   z.object({
     type: z.literal(FieldType.DATE),
@@ -43,7 +48,7 @@ export const ZSignEnvelopeFieldValue = z.discriminatedUnion('type', [
   }),
   z.object({
     type: z.literal(FieldType.SIGNATURE),
-    value: z.string().nullable(),
+    value: zSignerValue,
   }),
 ]);
 

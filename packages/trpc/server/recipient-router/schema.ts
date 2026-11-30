@@ -6,6 +6,7 @@ import {
   ZRecipientActionAuthTypesSchema,
 } from '@documenso/lib/types/document-auth';
 import { ZRecipientLiteSchema, ZRecipientSchema, ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
+import { DECLINE_REASON_MAX_LENGTH } from '@documenso/lib/utils/signer-input-limits';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { RecipientRole } from '@prisma/client';
 import { z } from 'zod';
@@ -199,7 +200,8 @@ export type TCompleteDocumentWithTokenResponseSchema = z.infer<typeof ZCompleteD
 export const ZRejectDocumentWithTokenMutationSchema = z.object({
   token: z.string(),
   documentId: z.number(),
-  reason: z.string(),
+  // Solid Ten Sign (audit 2, A2-3): the service refuses the same limit on every decline route.
+  reason: z.string().max(DECLINE_REASON_MAX_LENGTH),
   authOptions: ZRecipientActionAuthSchema.optional(),
   // Solid Ten Sign (AUD-14): the emailed access code, when the recipient's access needs one.
   accessAuthOptions: ZRecipientAccessAuthSchema.optional(),

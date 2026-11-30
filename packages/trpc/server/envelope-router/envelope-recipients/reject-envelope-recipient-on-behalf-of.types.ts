@@ -1,7 +1,7 @@
 import { ZEnvelopeRecipientSchema } from '@documenso/lib/types/recipient';
+import { DECLINE_REASON_MAX_LENGTH } from '@documenso/lib/utils/signer-input-limits';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { z } from 'zod';
-
 import type { TrpcRouteMeta } from '../../trpc';
 
 export const rejectEnvelopeRecipientOnBehalfOfMeta: TrpcRouteMeta = {
@@ -21,7 +21,7 @@ export const rejectEnvelopeRecipientOnBehalfOfMeta: TrpcRouteMeta = {
 export const ZRejectEnvelopeRecipientOnBehalfOfRequestSchema = z.object({
   envelopeId: z.string().describe('The ID of the envelope the recipient belongs to.'),
   recipientId: z.number().describe('The ID of the recipient to reject the document on behalf of.'),
-  reason: z.string().min(1).describe('The reason the recipient rejected the document.'),
+  reason: z.string().min(1).max(DECLINE_REASON_MAX_LENGTH).describe('The reason the recipient rejected the document.'),
   actAsEmail: zEmail()
     .optional()
     .describe('The email of the team member to attribute the rejection to. Defaults to the API user when omitted.'),

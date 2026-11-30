@@ -6,6 +6,7 @@ import {
   type TRetentionSettings,
   ZRetentionSettingsSchema,
 } from '@documenso/lib/utils/retention';
+import { getRetentionDaysInputMin } from '@documenso/lib/utils/st-retention-form-rules';
 import { trpc } from '@documenso/trpc/react';
 import type { TLifecycleSettingsScope } from '@documenso/trpc/server/lifecycle-router/lifecycle-settings.types';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
@@ -35,6 +36,11 @@ export type RetentionPreferencesFormProps = {
    */
   settings: TRetentionSettings | null;
   canInherit: boolean;
+  /**
+   * Solid Ten Sign (A2-38 review): false for a manager. They may turn a rule off, but not turn one
+   * on or change it (the server refuses), so those controls are disabled and a note says why.
+   */
+  canSetDeletingRule?: boolean;
   onFormSubmit: (settings: TRetentionSettings | null) => Promise<void>;
 };
 
@@ -42,6 +48,7 @@ export const RetentionPreferencesForm = ({
   scope,
   settings,
   canInherit,
+  canSetDeletingRule = true,
   onFormSubmit,
 }: RetentionPreferencesFormProps) => {
   const form = useForm<TRetentionPreferencesFormSchema>({
@@ -108,7 +115,7 @@ export const RetentionPreferencesForm = ({
                 <SelectItem value="off">
                   <Trans>Off</Trans>
                 </SelectItem>
-                <SelectItem value="on">
+                <SelectItem value="on" disabled={!canSetDeletingRule}>
                   <Trans>On</Trans>
                 </SelectItem>
               </SelectContent>
@@ -116,10 +123,21 @@ export const RetentionPreferencesForm = ({
 
             <FormDescription>
               <Trans>
-                Off by default. Drafts, documents waiting for signatures and templates are never touched. The audit log
-                is kept.
+                Off by default. Only a team or organization admin can turn a rule on or change it. A rule keeps
+                documents at least 30 days and starts 7 days after it is saved. Drafts, documents waiting for signatures
+                and templates are never touched. The audit log is kept.
               </Trans>
             </FormDescription>
+
+            {!canSetDeletingRule && (
+              <Alert variant="neutral" data-testid="retention-admin-only">
+                <AlertDescription>
+                  <Trans>
+                    Only a team or organization admin can turn a rule on or change it. You can turn a rule off.
+                  </Trans>
+                </AlertDescription>
+              </Alert>
+            )}
           </InheritableField>
 
           {isEditable && draft.enabled && (
@@ -133,7 +151,7 @@ export const RetentionPreferencesForm = ({
                       <Trans>What to do</Trans>
                     </FormLabel>
                     <FormControl>
-                      <Select value={field.value} onValueChange={field.onChange}>
+                      <Select value={field.value} onValueChange={field.onChange} disabled={!canSetDeletingRule}>
                         <SelectTrigger className="bg-background" data-testid="retention-action-select">
                           <SelectValue />
                         </SelectTrigger>
@@ -162,7 +180,8 @@ export const RetentionPreferencesForm = ({
                     <FormControl>
                       <Input
                         type="number"
-                        min={RETENTION_MIN_DAYS}
+                        min={canSetDeletingRule ? getRetentionDaysInputMin(draft.action) : RETENTION_MIN_DAYS}
+                        disabled={!canSetDeletingRule}
                         max={RETENTION_MAX_DAYS}
                         value={Number.isNaN(field.value) ? '' : field.value}
                         onChange={(event) => field.onChange(event.target.valueAsNumber)}
@@ -181,6 +200,7 @@ export const RetentionPreferencesForm = ({
                     <FormItem className="flex items-center gap-2 space-y-0">
                       <FormControl>
                         <Checkbox
+                          disabled={!canSetDeletingRule}
                           checked={field.value}
                           onCheckedChange={(checked) => field.onChange(checked === true)}
                         />
@@ -199,6 +219,7 @@ export const RetentionPreferencesForm = ({
                     <FormItem className="flex items-center gap-2 space-y-0">
                       <FormControl>
                         <Checkbox
+                          disabled={!canSetDeletingRule}
                           checked={field.value}
                           onCheckedChange={(checked) => field.onChange(checked === true)}
                         />

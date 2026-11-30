@@ -20,7 +20,7 @@ import pMap from 'p-map';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { checkFieldValue, representationForVersion } from '../../advanced-fields-validation/field-value-rules';
-import { isBase64Image } from '../../constants/signatures';
+import { getReadOnlyIdentityValue } from '../../advanced-fields-validation/read-only-identity-value';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '../../types/document-audit-logs';
@@ -34,6 +34,7 @@ import type { ApiRequestMetadata } from '../../universal/extract-request-metadat
 import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { isRequiredField } from '../../utils/advanced-fields-helpers';
+import { describeFieldForUserAtStart } from '../../utils/describe-field';
 import { extractDerivedDocumentMeta } from '../../utils/document';
 import type { CreateDocumentAuditLogDataResponse } from '../../utils/document-audit-logs';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
@@ -56,6 +57,7 @@ import {
   sortRecipientsBySigningPosition,
 } from '../../utils/recipients';
 import { sanitizeSingleLineText } from '../../utils/safe-text';
+import { isSignatureImageValue, splitSignatureValue } from '../../utils/split-signature-value';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { loadContentImages } from '../data-content/load-content-images';
 import { sendDocument } from '../document/send-document';
@@ -68,6 +70,7 @@ import {
 import { assertNoFileFieldsForDirectTemplate } from '../field-file/assert-file-fields';
 import { applyFieldLogic } from '../field-logic/apply-field-logic';
 import { assertFieldLogicReadyToSend } from '../field-logic/assert-field-logic';
+import { assertSignatureImageDecodes } from '../pdf/assert-signature-image';
 import { applyDirectTemplateSubmissionRules, type DirectTemplateHooks } from '../public-form/direct-template-hooks';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { assignOmittedRecipientSigningOrders } from '../recipient/assign-omitted-recipient-signing-orders';
@@ -455,7 +458,15 @@ export const createDocumentFromDirectTemplate = async ({
         };
       }
 
-      const { value, isBase64 } = signedFieldValue;
+      const { isBase64 } = signedFieldValue;
+
+      // Solid Ten Sign (audit 2, A2-27 review): a read-only EMAIL/NAME/INITIALS field stores the
+      // direct-link signer's own name or email, whatever value was sent for the field.
+      const directSigner = { name: directRecipientName ?? '', email: directRecipientEmail };
+      const value = getReadOnlyIdentityValue(templateField, directSigner) ?? signedFieldValue.value;
+
+      // Solid Ten Sign (audit 2, A2-43 review): one answer for the value check and for storage.
+      const isImage = isSignatureImageValue(isBase64, value ?? '');
 
       // Solid Ten Sign (L round 2): the one set of value rules every signing route uses
       // (field-value-rules.ts), in the representation this template stores. Nothing filled in is
@@ -466,8 +477,10 @@ export const createDocumentFromDirectTemplate = async ({
         value,
         representation: representationForVersion(directTemplateEnvelope.internalVersion),
         isRequired: isRequiredField(templateField) && !notRequiredFieldIds.has(templateField.id),
-        isBase64: isBase64 ?? (typeof value === 'string' && isBase64Image(value)),
+        isBase64: isImage,
         typedSignatureEnabled: derivedDocumentMeta.typedSignatureEnabled,
+        // Solid Ten Sign (audit 2, A2-27): the direct-link signer, for read-only EMAIL/NAME/INITIALS.
+        recipient: directSigner,
       });
 
       if (valueCheck.result === 'refused') {
@@ -480,8 +493,17 @@ export const createDocumentFromDirectTemplate = async ({
 
       let customText = !isSignatureField ? value : '';
 
-      const signatureImageAsBase64 = isSignatureField && isBase64 ? value : undefined;
-      const typedSignature = isSignatureField && !isBase64 ? value : undefined;
+      const { signatureImageAsBase64, typedSignature } = splitSignatureValue({
+        isSignatureField,
+        isImage,
+        value: value ?? '',
+        fieldName: describeFieldForUserAtStart(templateField),
+      });
+
+      // Solid Ten Sign (audit 2, A2-2/A2-41): decode the image once, as the seal will.
+      if (signatureImageAsBase64) {
+        await assertSignatureImageDecodes(signatureImageAsBase64, describeFieldForUserAtStart(templateField));
+      }
 
       if (templateField.type === FieldType.DATE) {
         customText = DateTime.now().setZone(derivedDocumentMeta.timezone).toFormat(derivedDocumentMeta.dateFormat);

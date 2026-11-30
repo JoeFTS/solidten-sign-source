@@ -15,6 +15,7 @@ import { canSendMailToRecipient } from '../../utils/recipient-mail';
 import { getEmailContext } from '../email/get-email-context';
 import { lockPendingEnvelope } from '../envelope/envelope-transition-lock';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { hardDeleteEnvelopeWithStoredRows } from '../envelope/st-hard-delete-envelope';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 
 export type DeleteDocumentOptions = {
@@ -176,8 +177,7 @@ const handleDocumentOwnerDelete = async ({ envelope, user, requestMetadata }: Ha
       refuseWhenAwaitingSeal: true,
     });
 
-    // Currently redundant since deleting a document will delete the audit logs.
-    // However may be useful if we disassociate audit logs and documents if required.
+    // Solid Ten Sign (A2-24): this row is erased with the others below; one minimal record stays.
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
         envelopeId: envelope.id,
@@ -189,14 +189,20 @@ const handleDocumentOwnerDelete = async ({ envelope, user, requestMetadata }: Ha
       }),
     });
 
-    return await tx.envelope.delete({
-      where: {
-        id: envelope.id,
-        status: {
-          not: DocumentStatus.COMPLETED,
-        },
-      },
-    });
+    // Solid Ten Sign (A2-24, A2-25): the stored PDFs, meta and audit rows go with it.
+    return await hardDeleteEnvelopeWithStoredRows(
+      tx,
+      { envelopeId: envelope.id, actorUserId: user.id },
+      async () =>
+        await tx.envelope.delete({
+          where: {
+            id: envelope.id,
+            status: {
+              not: DocumentStatus.COMPLETED,
+            },
+          },
+        }),
+    );
   });
 
   const isEnvelopeDeleteEmailEnabled = extractDerivedDocumentEmailSettings(envelope.documentMeta).documentDeleted;

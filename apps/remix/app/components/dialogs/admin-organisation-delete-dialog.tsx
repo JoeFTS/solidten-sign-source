@@ -111,8 +111,9 @@ export const AdminOrganisationDeleteDialog = ({
           <DialogDescription>
             <Trans>
               You are about to delete <span className="font-semibold">{organisationName}</span>. This action is not
-              reversible. All teams will be removed and all documents will be orphaned to the deleted-account service
-              account.
+              reversible. All teams will be removed. Drafts and templates are deleted. Documents out for signing are
+              cancelled, and their signers are not told. Rejected and completed documents move to the deleted-account
+              service account.
             </Trans>
           </DialogDescription>
         </DialogHeader>

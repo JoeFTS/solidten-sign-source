@@ -7,6 +7,7 @@ import { ZSupportedLanguageCodeSchema } from '../../constants/i18n';
 import { parseDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { getTranslations } from '../../utils/i18n';
 import { attachCommentBodiesToAuditLogs } from '../envelope-comments/comment-records';
+import type { TAuditLogAudience } from '../envelope-comments/st-audit-log-audience';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
 import type { GenerateCertificatePdfOptions } from './generate-certificate-pdf';
 import { renderAuditLogs } from './render-audit-logs';
@@ -14,6 +15,11 @@ import { renderAuditLogs } from './render-audit-logs';
 type GenerateAuditLogPdfOptions = GenerateCertificatePdfOptions & {
   envelopeItems: string[];
   additionalAuditLogs?: TDocumentAuditLog[];
+  /**
+   * Solid Ten Sign (A2-9): who reads this PDF. Required, so no caller defaults to
+   * the team view. 'all-recipients' for the pages sealed into the signed PDF.
+   */
+  audience: TAuditLogAudience;
 };
 
 export const generateAuditLogPdf = async (options: GenerateAuditLogPdfOptions) => {
@@ -26,6 +32,7 @@ export const generateAuditLogPdf = async (options: GenerateAuditLogPdfOptions) =
     pageWidth,
     pageHeight,
     additionalAuditLogs = [],
+    audience,
   } = options;
 
   const documentLanguage = ZSupportedLanguageCodeSchema.parse(language);
@@ -42,10 +49,10 @@ export const generateAuditLogPdf = async (options: GenerateAuditLogPdfOptions) =
   });
 
   // Solid Ten Sign: comment entries show the comment text in the PDF.
-  const auditLogs: TDocumentAuditLog[] = await attachCommentBodiesToAuditLogs([
-    ...additionalAuditLogs,
-    ...partialAuditLogs,
-  ]);
+  const auditLogs: TDocumentAuditLog[] = await attachCommentBodiesToAuditLogs(
+    [...additionalAuditLogs, ...partialAuditLogs],
+    audience,
+  );
 
   const auditLogPages = await renderAuditLogs({
     envelope,

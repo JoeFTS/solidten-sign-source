@@ -7,6 +7,7 @@ import { type Envelope, type EnvelopeContent, EnvelopeType, type Field, type Rec
 
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { assertContentCanBeChanged } from '../envelope-content/assert-content-can-be-changed';
+import { assertFieldCountInTransaction } from '../field/field-count-limit';
 import { convertPlaceholdersToFieldInputs } from '../pdf/auto-place-fields';
 import { findRecipientByPlaceholder } from '../pdf/helpers';
 import { prepareUploadedPdfIsolated } from '../pdf-child/isolated-pdf';
@@ -187,6 +188,10 @@ export const UNSAFE_replaceEnvelopeItemPdf = async ({
           findRecipientByPlaceholder(recipientPlaceholder, placeholder, orderedRecipients, orderedRecipients),
         updatedItem.id,
       );
+
+      // Solid Ten Sign (A2-30 review): placeholder fields count toward the cap. The envelope row is
+      // locked by assertContentCanBeChanged at the start of this transaction.
+      await assertFieldCountInTransaction(tx, envelope.id, fieldsToCreate.length);
 
       if (fieldsToCreate.length > 0) {
         await tx.field.createMany({

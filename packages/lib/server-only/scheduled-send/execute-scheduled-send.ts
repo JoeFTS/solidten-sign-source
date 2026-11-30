@@ -7,6 +7,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { sendDocument } from '../document/send-document';
+import { describeScheduledSendFailure } from './describe-send-failure';
 
 export const SCHEDULED_SEND_USER_AGENT = 'Solid Ten Sign scheduled send';
 
@@ -114,10 +115,11 @@ const markScheduledSendSent = async (scheduledSendId: string) => {
   });
 };
 
+// Solid Ten Sign (A2-40): a plain reason; the raw error stays in the server log.
 const describeSendFailure = (err: unknown) => {
-  const message = err instanceof Error ? err.message : AppError.parseError(err).message;
+  console.error('[SCHEDULED_SEND]: the send failed', err);
 
-  return (message || 'Unknown error').slice(0, 500);
+  return describeScheduledSendFailure(err);
 };
 
 /**
