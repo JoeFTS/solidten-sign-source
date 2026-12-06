@@ -112,8 +112,11 @@ ARG NEXT_PRIVATE_TELEMETRY_HOST=""
 ENV NEXT_PRIVATE_TELEMETRY_HOST="$NEXT_PRIVATE_TELEMETRY_HOST"
 
 # Don't run production as root
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nodejs
+# Solid Ten: 21001, not upstream's 1001. On our server uid 1001 is a host login and another
+# container's user, and a process with the same uid can send signals to Sign. Never pick
+# an id that a host account or another container uses. nodejs is the primary group (not nogroup).
+RUN addgroup --system --gid 21001 nodejs
+RUN adduser --system --uid 21001 --ingroup nodejs nodejs
 
 USER nodejs
 
