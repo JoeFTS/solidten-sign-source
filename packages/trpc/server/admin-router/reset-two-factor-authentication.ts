@@ -1,5 +1,4 @@
-import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
-import { prisma } from '@documenso/prisma';
+import { adminResetTwoFactor } from '@documenso/lib/server-only/2fa/admin-reset-two-factor';
 
 import { adminProcedure } from '../trpc';
 import { ZResetTwoFactorRequestSchema, ZResetTwoFactorResponseSchema } from './reset-two-factor-authentication.types';
@@ -16,32 +15,10 @@ export const resetTwoFactorRoute = adminProcedure
       },
     });
 
-    return await resetTwoFactor({ userId });
+    // Solid Ten Sign: the reset also ends the user's sessions and leaves a security log entry.
+    await adminResetTwoFactor({
+      userId,
+      adminUserId: ctx.user.id,
+      requestMetadata: ctx.metadata.requestMetadata,
+    });
   });
-
-export type ResetTwoFactorOptions = {
-  userId: number;
-};
-
-export const resetTwoFactor = async ({ userId }: ResetTwoFactorOptions) => {
-  const user = await prisma.user.findFirst({
-    where: {
-      id: userId,
-    },
-  });
-
-  if (!user) {
-    throw new AppError(AppErrorCode.NOT_FOUND, { message: 'User not found' });
-  }
-
-  await prisma.user.update({
-    where: {
-      id: user.id,
-    },
-    data: {
-      twoFactorEnabled: false,
-      twoFactorBackupCodes: null,
-      twoFactorSecret: null,
-    },
-  });
-};

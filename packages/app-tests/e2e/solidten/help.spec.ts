@@ -299,7 +299,7 @@ test('V1 and V2 signing pages show "Need help signing?" and the footer Help link
 test.describe('phone width (390 px)', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test('the signed-in phone menu has Help and Source code', async ({ page }) => {
+  test('the signed-in phone menu has Help and no source link', async ({ page }) => {
     const { user, team } = await seedUser();
 
     await apiSignin({ page, email: user.email, redirectPath: `/t/${team.url}/documents` });
@@ -317,11 +317,8 @@ test.describe('phone width (390 px)', () => {
 
     await expect(help).toHaveAttribute('href', '/help');
 
-    const source = page.getByTestId('mobile-menu-source-code-link');
-    await expect(source).toBeVisible();
-    await expect(source).toHaveAttribute('href', /^https?:\/\//);
-    await expect(source).toHaveAttribute('target', '_blank');
-    await expect(source).toHaveAttribute('rel', 'noopener noreferrer');
+    // Joe, 2026-12-05: the source link shows only in the Help FAQ.
+    await expect(page.getByRole('link', { name: /source code/i })).toHaveCount(0);
   });
 
   test('/help works by touch and has no sideways scroll', async ({ page }) => {

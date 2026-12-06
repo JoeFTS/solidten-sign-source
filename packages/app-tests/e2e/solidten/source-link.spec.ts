@@ -1,8 +1,6 @@
 import { DEFAULT_SOURCE_CODE_URL, NEXT_PUBLIC_ST_SOURCE_URL } from '@documenso/lib/constants/source-code';
-import { formatDirectTemplatePath } from '@documenso/lib/utils/templates';
 import { prisma } from '@documenso/prisma';
 import { seedCompletedDocument, seedPendingDocument } from '@documenso/prisma/seed/documents';
-import { seedDirectTemplate } from '@documenso/prisma/seed/templates';
 import { seedUser } from '@documenso/prisma/seed/users';
 import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
@@ -10,7 +8,8 @@ import { expect, test } from '@playwright/test';
 import { apiSignin } from '../fixtures/authentication';
 
 /**
- * Solid Ten Sign (AGPL-3.0 section 13): every user of the service can find the source code.
+ * Solid Ten Sign (Joe, 2026-12-05): the source code link shows only in the Help FAQ ("Where is the
+ * source code of Solid Ten Sign?"). Every other page leads to Help instead.
  */
 
 test.describe.configure({ mode: 'parallel' });
@@ -20,48 +19,73 @@ const SOURCE_URL = NEXT_PUBLIC_ST_SOURCE_URL();
 const uniqueEmail = (label: string) =>
   `source-link-${label}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@test.documenso.com`;
 
-const expectSourceLink = async (page: Page) => {
-  const link = page.getByTestId('source-code-link').first();
+const seedSigningToken = async (label: string, internalVersion: 1 | 2) => {
+  const { user, team } = await seedUser();
+  const document = await seedPendingDocument(user, team.id, [uniqueEmail(label)], { internalVersion });
+  const recipient = await prisma.recipient.findFirstOrThrow({ where: { envelopeId: document.id } });
 
-  await expect(link).toBeVisible({ timeout: 30_000 });
-  await expect(link).toHaveAttribute('href', SOURCE_URL);
-  await expect(link).toHaveAttribute('target', '_blank');
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-  await expect(link).toHaveText('Source code');
+  return recipient.token;
 };
 
-test('the URL is the configured one or the default', () => {
-  expect(SOURCE_URL).toMatch(/^https?:\/\//);
+/** Call only after something on the page is visible, so the page has rendered. */
+const expectNoSourceLink = async (page: Page) => {
+  await expect(page.locator(`a[href="${SOURCE_URL}"]`)).toHaveCount(0);
+  await expect(page.locator(`a[href="${DEFAULT_SOURCE_CODE_URL}"]`)).toHaveCount(0);
+  await expect(page.locator('a[href*="solidten-sign-source"]')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /source code/i })).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/source code/i);
+};
 
-  if (!process.env.NEXT_PUBLIC_ST_SOURCE_URL) {
-    expect(SOURCE_URL).toBe(DEFAULT_SOURCE_CODE_URL);
-  }
-});
+/** On /help: open the FAQ from the start page (no search) and check the source answer's link. */
+const expectSourceLinkInFaq = async (page: Page) => {
+  await expect(page.getByRole('heading', { level: 1, name: 'Help' })).toBeVisible({ timeout: 30_000 });
 
-test('the sign-in page shows the source link', async ({ page }) => {
+  await page.getByTestId('help-faq-link').click();
+  await expect(page).toHaveURL(/\/help\/faq$/);
+
+  const entry = page.getByTestId('help-faq-source-code');
+  await entry.locator('summary').click();
+  await expect(entry).toContainText('Where is the source code of Solid Ten Sign?');
+
+  const link = entry.getByRole('link', { name: 'Source code' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', SOURCE_URL);
+};
+
+test('a signed-out visitor finds the source link in the Help FAQ, and nowhere on the sign-in page', async ({
+  page,
+}) => {
   await page.goto('/signin');
 
-  await expectSourceLink(page);
+  const help = page.getByTestId('help-footer-link').first();
+  await expect(help).toBeVisible({ timeout: 30_000 });
+  await expect(help).toHaveAttribute('href', '/help');
+  await expectNoSourceLink(page);
+
+  await page.goto('/help');
+  await expectSourceLinkInFaq(page);
 });
 
-test('a signing page (V1 and V2) shows the source link', async ({ page }) => {
-  const { user, team } = await seedUser();
+test('a signer sees no source link on the V1 page, and reaches it through Help', async ({ page }) => {
+  await page.goto(`/sign/${await seedSigningToken('v1', 1)}`);
 
-  for (const internalVersion of [1, 2] as const) {
-    const document = await seedPendingDocument(user, team.id, [uniqueEmail(`v${internalVersion}`)], {
-      internalVersion,
-    });
-    const recipient = await prisma.recipient.findFirstOrThrow({ where: { envelopeId: document.id } });
+  const help = page.getByTestId('help-footer-link').last();
+  await expect(help).toBeVisible({ timeout: 30_000 });
+  await expectNoSourceLink(page);
 
-    await page.goto(`/sign/${recipient.token}`);
-
-    await expectSourceLink(page);
-  }
+  const [popup] = await Promise.all([page.context().waitForEvent('page'), help.click()]);
+  await expectSourceLinkInFaq(popup);
 });
 
-test('the completed page shows the source link', async ({ page }) => {
-  const { user, team } = await seedUser();
+test('a signer sees no source link on the V2 page', async ({ page }) => {
+  await page.goto(`/sign/${await seedSigningToken('v2', 2)}`);
 
+  await expect(page.getByTestId('signing-help-link')).toBeVisible({ timeout: 30_000 });
+  await expectNoSourceLink(page);
+});
+
+test('the completed page has the Help link and no source link', async ({ page }) => {
+  const { user, team } = await seedUser();
   const document = await seedCompletedDocument(user, team.id, [uniqueEmail('done')], {
     internalVersion: 2,
     createDocumentOptions: { completedAt: new Date() },
@@ -70,127 +94,38 @@ test('the completed page shows the source link', async ({ page }) => {
 
   await page.goto(`/sign/${recipient.token}/complete`);
 
-  await expectSourceLink(page);
+  await expect(page.getByTestId('help-footer-link').last()).toBeVisible({ timeout: 30_000 });
+  await expectNoSourceLink(page);
 });
 
-test('the account menu of the signed-in app has the source link', async ({ page }) => {
+test('the signed-in app and its account menu have Help and no source link', async ({ page }) => {
   const { user, team } = await seedUser();
 
   await apiSignin({ page, email: user.email, redirectPath: `/t/${team.url}/documents` });
 
-  await page.getByTestId('menu-switcher').click();
+  const help = page.getByTestId('menu-help-link');
 
-  const link = page.getByTestId('menu-source-code-link');
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', SOURCE_URL);
-  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  // The menu can take a click before the page is ready in a cold dev server: open it until it shows.
+  await expect(async () => {
+    if (!(await help.isVisible())) {
+      await page.getByTestId('menu-switcher').click();
+    }
+
+    await expect(help).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+
+  await expectNoSourceLink(page);
 });
 
-/* -------------------------------------------------------------------------- */
-/*   H-D1: the link really takes a tap at phone width                         */
-/* -------------------------------------------------------------------------- */
+test.describe('phone width (390 px)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-/** True when the element at the centre of the locator's box is the locator itself (or inside it). */
-const isOnTop = async (testIdOrRole: ReturnType<Page['getByTestId']>) => {
-  const box = await testIdOrRole.boundingBox();
+  test('the V2 Actions menu of a signer has no source link', async ({ page }) => {
+    await page.goto(`/sign/${await seedSigningToken('phone-v2', 2)}`);
 
-  if (!box) {
-    return false;
-  }
+    await page.getByRole('button', { name: 'Actions' }).tap();
+    await expect(page.getByTestId('signing-help-menu-link')).toBeVisible({ timeout: 30_000 });
 
-  return await testIdOrRole.evaluate(
-    (element, point) => {
-      const top = document.elementFromPoint(point.x, point.y);
-
-      return top !== null && (element === top || element.contains(top));
-    },
-    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
-  );
-};
-
-/** Scroll to the link, tap it, and expect a new tab at the source URL (served locally, no network). */
-const tapSourceLink = async (page: Page) => {
-  await page
-    .context()
-    .route(`${SOURCE_URL}**`, async (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '<p>source</p>' }),
-    );
-
-  const link = page.getByTestId('source-code-link').last();
-  await expect(link).toBeVisible({ timeout: 30_000 });
-  await link.scrollIntoViewIfNeeded();
-
-  expect(await isOnTop(link)).toBe(true);
-
-  // No force: a covered link fails here, as it did in H-D1.
-  const [popup] = await Promise.all([page.context().waitForEvent('page'), link.click({ timeout: 5_000 })]);
-  await popup.waitForLoadState();
-
-  expect(popup.url()).toBe(SOURCE_URL);
-  await popup.close();
-};
-
-test.describe('H-D1: phone width (390 px)', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test('V1 signing page: a tap opens the source; the sign panel is not covered', async ({ page }) => {
-    const { user, team } = await seedUser();
-    const document = await seedPendingDocument(user, team.id, [uniqueEmail('phone-v1')], { internalVersion: 1 });
-    const recipient = await prisma.recipient.findFirstOrThrow({ where: { envelopeId: document.id } });
-
-    await page.goto(`/sign/${recipient.token}`);
-
-    await tapSourceLink(page);
-
-    // The fixed sign panel still lies on top of everything at the bottom of the page.
-    const panelTitle = page.getByText('Sign Document', { exact: true }).last();
-    await expect(panelTitle).toBeVisible();
-    expect(await isOnTop(panelTitle)).toBe(true);
-
-    const complete = page.getByRole('button', { name: 'Complete' }).last();
-    await expect(complete).toBeVisible();
-    expect(await isOnTop(complete)).toBe(true);
-    await page.screenshot({ path: test.info().outputPath('v1-390-bottom.png') });
-  });
-
-  test('completed page: a tap opens the source', async ({ page }) => {
-    const { user, team } = await seedUser();
-    const document = await seedCompletedDocument(user, team.id, [uniqueEmail('phone-done')], {
-      internalVersion: 2,
-      createDocumentOptions: { completedAt: new Date() },
-    });
-    const recipient = await prisma.recipient.findFirstOrThrow({ where: { envelopeId: document.id } });
-
-    await page.goto(`/sign/${recipient.token}/complete`);
-
-    await tapSourceLink(page);
-  });
-
-  test('rejected page: a tap opens the source', async ({ page }) => {
-    const { user, team } = await seedUser();
-    const document = await seedPendingDocument(user, team.id, [uniqueEmail('phone-rejected')], {
-      internalVersion: 2,
-    });
-    const recipient = await prisma.recipient.findFirstOrThrow({ where: { envelopeId: document.id } });
-
-    await prisma.recipient.update({
-      where: { id: recipient.id },
-      data: { signingStatus: 'REJECTED', rejectionReason: 'Not for me' },
-    });
-    await prisma.envelope.update({ where: { id: document.id }, data: { status: 'REJECTED' } });
-
-    await page.goto(`/sign/${recipient.token}/rejected`);
-    await expect(page).toHaveURL(/\/rejected$/);
-
-    await tapSourceLink(page);
-  });
-
-  test('direct-link page: a tap opens the source', async ({ page }) => {
-    const { user, team } = await seedUser();
-    const template = await seedDirectTemplate({ title: '[TEST] Source link direct', userId: user.id, teamId: team.id });
-
-    await page.goto(formatDirectTemplatePath(template.directLink?.token ?? ''));
-
-    await tapSourceLink(page);
+    await expectNoSourceLink(page);
   });
 });

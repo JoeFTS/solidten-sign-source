@@ -85,7 +85,12 @@ export const EnableAuthenticatorAppDialog = ({ onSuccess }: EnableAuthenticatorA
   const onEnable2FAFormSubmit = async ({ token }: TEnable2FAForm) => {
     try {
       const data = await authClient.twoFactor.enable({ code: token });
-      await refreshSession();
+
+      // Solid Ten Sign: the session refreshes when the codes dialog closes. Refreshing here
+      // swaps this dialog out of the page before the backup codes can be read.
+      if (data.recoveryCodes.length === 0) {
+        await refreshSession();
+      }
 
       setRecoveryCodes(data.recoveryCodes);
       onSuccess?.();
@@ -132,6 +137,7 @@ export const EnableAuthenticatorAppDialog = ({ onSuccess }: EnableAuthenticatorA
 
     if (!isOpen && recoveryCodes && recoveryCodes.length > 0) {
       setRecoveryCodes(null);
+      void refreshSession();
     }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps

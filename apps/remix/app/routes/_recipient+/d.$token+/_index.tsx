@@ -1,4 +1,4 @@
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
@@ -41,7 +41,7 @@ import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
 import type { Route } from './+types/_index';
 
 const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
-  const session = await getOptionalSession(request);
+  const session = await getOptionalSessionUnlessHeld(request);
 
   const { token } = params;
 
@@ -109,7 +109,7 @@ const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
 };
 
 const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
-  const session = await getOptionalSession(request);
+  const session = await getOptionalSessionUnlessHeld(request);
 
   const { token } = params;
 

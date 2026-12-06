@@ -17,6 +17,7 @@ import {
   ZEmbedPopupAuthProviderSchema,
 } from '@documenso/lib/constants/embed-auth';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { isHeldForTwoFactorSetup } from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import { createRateLimitMiddleware } from '@documenso/lib/server-only/rate-limit/rate-limit-middleware';
 import { embedAuthRedeemRateLimit, embedAuthStartRateLimit } from '@documenso/lib/server-only/rate-limit/rate-limits';
@@ -64,8 +65,8 @@ const recordEmbedSessionHandoff = async (
   const { session, user } = await getOptionalSession(c);
 
   // Solid Ten Sign (AUD-11): a sign-in locked for in-person signing, or an embed
-  // session, must not seed a new session.
-  if (!session || !user || session.isEmbed || (await getInPersonLockId(session))) {
+  // session, must not seed a new session. Nor may a staff account held for authenticator setup.
+  if (!session || !user || session.isEmbed || isHeldForTwoFactorSetup(user) || (await getInPersonLockId(session))) {
     return false;
   }
 

@@ -1,5 +1,5 @@
 import signingCelebration from '@documenso/assets/images/signing-celebration.png';
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { isSignupEnabledForProvider } from '@documenso/lib/constants/auth';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
@@ -38,7 +38,7 @@ import { useCspNonce } from '~/utils/nonce';
 import type { Route } from './+types/complete';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const { token } = params;
 

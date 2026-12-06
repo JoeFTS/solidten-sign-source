@@ -1,4 +1,4 @@
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
@@ -17,7 +17,7 @@ import { useCspNonce } from '~/utils/nonce';
 import type { Route } from './+types/expired';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const { token } = params;
 

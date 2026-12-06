@@ -1,4 +1,5 @@
 import { AppError } from '@documenso/lib/errors/app-error';
+import { isHeldForTwoFactorSetup } from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import { assertNotInPersonLocked } from '@documenso/lib/server-only/in-person/assert-not-in-person-locked';
 import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import type { Session } from '@prisma/client';
@@ -36,8 +37,13 @@ export const getOptionalNonEmbedSession = async (c: Context | Request): Promise<
   const result = await getOptionalSession(c);
 
   // Solid Ten Sign: a sign-in handed to signers for in-person signing is also
-  // treated as signed out, so the host's files cannot be fetched from it.
-  if (result.session?.isEmbed || (result.session && (await getInPersonLockId(result.session)))) {
+  // treated as signed out, so the host's files cannot be fetched from it. So is a staff
+  // account held for authenticator setup.
+  if (
+    result.session?.isEmbed ||
+    isHeldForTwoFactorSetup(result.user) ||
+    (result.session && (await getInPersonLockId(result.session)))
+  ) {
     return {
       isAuthenticated: false,
       session: null,

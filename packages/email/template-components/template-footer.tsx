@@ -1,4 +1,3 @@
-import { NEXT_PUBLIC_ST_SOURCE_URL } from '@documenso/lib/constants/source-code';
 import { Trans } from '@lingui/react/macro';
 import { Fragment } from 'react';
 
@@ -13,8 +12,6 @@ export type TemplateFooterProps = {
 
 export const TemplateFooter = ({ isDocument = true, reportUrl }: TemplateFooterProps) => {
   const branding = useBranding();
-
-  const sourceCodeUrl = NEXT_PUBLIC_ST_SOURCE_URL();
 
   const safeBrandingUrl = branding.brandingEnabled ? getSafeBrandingUrl(branding.brandingUrl) : null;
 
@@ -40,19 +37,7 @@ export const TemplateFooter = ({ isDocument = true, reportUrl }: TemplateFooterP
               Solid Ten Sign
             </Link>
             .
-          </Trans>{' '}
-          <Link className="text-muted-foreground underline" href={sourceCodeUrl} target="_blank">
-            <Trans>Source code</Trans>
-          </Link>
-        </Text>
-      )}
-
-      {/* Solid Ten Sign (AGPL-3.0): the source link also when the "sent using" line is hidden. */}
-      {(!isDocument || branding.brandingHidePoweredBy) && (
-        <Text className="my-4 text-muted-foreground text-xs">
-          <Link className="text-muted-foreground underline" href={sourceCodeUrl} target="_blank">
-            <Trans>Source code</Trans>
-          </Link>
+          </Trans>
         </Text>
       )}
 

@@ -3,6 +3,7 @@ import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { SessionProvider } from '@documenso/lib/client-only/providers/session';
 import { getBasePath } from '@documenso/lib/constants/app';
 import { APP_I18N_OPTIONS, type SupportedLanguageCodes } from '@documenso/lib/constants/i18n';
+import { isHeldForTwoFactorSetup } from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import { toBrowserSessionView } from '@documenso/lib/server-only/in-person/in-person-session-view';
 import { createPublicEnv } from '@documenso/lib/utils/env';
 import { extractLocaleData } from '@documenso/lib/utils/i18n';
@@ -72,7 +73,8 @@ export async function loader({ context, request }: Route.LoaderArgs) {
 
   let organisations = null;
 
-  if (session.isAuthenticated && !session.isInPersonLocked) {
+  // Solid Ten Sign: a staff account held for authenticator setup gets no organisation data.
+  if (session.isAuthenticated && !session.isInPersonLocked && !isHeldForTwoFactorSetup(session.user)) {
     organisations = await getOrganisationSession({ userId: session.user.id });
   }
 

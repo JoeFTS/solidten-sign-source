@@ -10,7 +10,8 @@ This program is distributed WITHOUT ANY WARRANTY; without even the implied warra
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the license for details:
 https://www.gnu.org/licenses/agpl-3.0.html
 
-Source code of this modified version: SOURCE_URL_NOT_SET
+Source code of this modified version: see the Help FAQ, "Where is the source code of Solid Ten Sign?"
+(/help/faq#source-code on this site).
 Original project: https://github.com/documenso/documenso
 
 Solid Ten Sign is not affiliated with or endorsed by Documenso, Inc.

@@ -180,10 +180,11 @@ export class BullMQJobProvider extends BaseJobProvider {
       if (env('NODE_ENV') !== 'development') {
         const { getOptionalSession } = await import('@documenso/auth/server/lib/utils/get-session');
         const { isAdmin } = await import('../../utils/is-admin');
+        const { isHeldForTwoFactorSetup } = await import('../../server-only/2fa/staff-two-factor-requirement');
 
         const { user } = await getOptionalSession(c);
 
-        if (!user || !isAdmin(user)) {
+        if (!user || !isAdmin(user) || isHeldForTwoFactorSetup(user)) {
           return c.text('Unauthorized', 401);
         }
       }

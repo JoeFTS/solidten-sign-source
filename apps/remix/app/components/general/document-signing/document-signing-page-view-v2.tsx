@@ -37,7 +37,6 @@ import { EnvelopeSignerPageRenderer } from '~/components/general/envelope-signin
 import { EnvelopePdfViewer } from '~/components/general/pdf-viewer/envelope-pdf-viewer';
 import { PublicLegalLinks } from '~/components/general/public-legal-links';
 import { SigningHelpLink } from '~/components/general/help/help-links';
-import { SourceCodeNotice } from '~/components/general/source-code-notice';
 
 import { BrandingLogo } from '../branding-logo';
 import { SignerCommentsDialog } from '../comments/signer-comments-dialog';
@@ -273,8 +272,7 @@ export const DocumentSigningPageViewV2 = () => {
               )}
 
               {!isEmbed && <SigningHelpLink className="mt-4 px-4" />}
-              {!isEmbed && <PublicLegalLinks className="mt-4 justify-start px-4 pt-4" />}
-              {!isEmbed && <SourceCodeNotice className="mt-2 px-4 pb-4 text-left" showHelp={false} />}
+              {!isEmbed && <PublicLegalLinks className="mt-4 justify-start px-4 py-4" />}
             </div>
           </div>
         </div>

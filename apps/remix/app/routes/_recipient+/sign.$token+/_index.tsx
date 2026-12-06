@@ -1,5 +1,5 @@
 import signingCelebration from '@documenso/assets/images/signing-celebration.png';
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import {
   expiredCscBlockingErrorCookieHeader,
   readCscBlockingErrorFromRequest,
@@ -58,7 +58,7 @@ import type { Route } from './+types/_index';
 const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
   const { requestMetadata } = getOptionalLoaderContext();
 
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const { token } = params;
 
@@ -195,7 +195,7 @@ const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
 
   const { requestMetadata } = getOptionalLoaderContext();
 
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const envelopeForSigning = await getEnvelopeForRecipientSigning({
     token,

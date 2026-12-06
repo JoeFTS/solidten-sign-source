@@ -2,7 +2,6 @@ import LogoImage from '@documenso/assets/logo.png';
 import { authClient } from '@documenso/auth/client';
 import { useOptionalCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
-import { NEXT_PUBLIC_ST_SOURCE_URL } from '@documenso/lib/constants/source-code';
 import { canAccessOrganisationAnalytics, formatOrganisationAnalyticsPath } from '@documenso/lib/utils/organisations';
 import { canExecuteTeamAction, formatAnalyticsPath } from '@documenso/lib/utils/teams';
 import { trpc } from '@documenso/trpc/react';
@@ -120,17 +119,6 @@ export const AppNavMobile = ({ isMenuOpen, onMenuOpenChange }: AppNavMobileProps
           >
             <Trans>Help</Trans>
           </Link>
-
-          {/* Solid Ten Sign: the AGPL source link (the account menu column holding it is hidden on a phone). */}
-          <a
-            className="font-semibold text-2xl text-foreground hover:text-foreground/80"
-            href={NEXT_PUBLIC_ST_SOURCE_URL()}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-testid="mobile-menu-source-code-link"
-          >
-            <Trans>Source code</Trans>
-          </a>
 
           <button
             className="font-semibold text-2xl text-foreground hover:text-foreground/80"

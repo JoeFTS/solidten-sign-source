@@ -1,5 +1,10 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import {
+  isHeldForTwoFactorSetup,
+  STAFF_TWO_FACTOR_SETUP_PATH,
+} from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
+import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import { getInPersonView } from '@documenso/lib/server-only/in-person/in-person-session';
 import { trpc } from '@documenso/trpc/react';
 import { Badge } from '@documenso/ui/primitives/badge';
@@ -23,6 +28,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   if (!session || !user) {
     throw redirect('/signin');
+  }
+
+  // Solid Ten Sign: a device handed to a signer stays here; the host without an authenticator app does not.
+  if (isHeldForTwoFactorSetup(user) && !(await getInPersonLockId(session))) {
+    throw redirect(STAFF_TWO_FACTOR_SETUP_PATH);
   }
 
   const { requestMetadata } = getOptionalLoaderContext();

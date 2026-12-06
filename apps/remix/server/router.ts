@@ -1,6 +1,7 @@
 import { tsRestHonoApp } from '@documenso/api/hono';
 import { auth } from '@documenso/auth/server';
 import { rejectEmbedSessionMiddleware } from '@documenso/auth/server/lib/session/embed-session-restrictions';
+import { rejectHeldSessionMiddleware } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { csc } from '@documenso/ee/server-only/signing/csc/hono';
 import { createDatabaseError, toPublicDatabaseError } from '@documenso/lib/errors/database-errors';
 import { jobsClient } from '@documenso/lib/jobs/client';
@@ -137,6 +138,7 @@ app.use('/api/ai/*', csrfMiddleware);
 // (`getOptionalNonEmbedSession`) so embedded authoring on a host that also ran
 // embedded signing still falls through to its presign token.
 app.use('/api/ai/*', rejectEmbedSessionMiddleware);
+app.use('/api/ai/*', rejectHeldSessionMiddleware);
 
 // Apply cors and rate limits to API routes.
 app.use(`/api/v1/*`, cors());

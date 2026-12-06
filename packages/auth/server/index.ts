@@ -6,6 +6,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 import { rejectEmbedSessionMiddleware } from './lib/session/embed-session-restrictions';
 import { setCsrfCookie } from './lib/session/session-cookies';
+import { refuseTwoFactorDisableMiddleware, rejectHeldSessionMiddleware } from './lib/session/staff-two-factor-session';
 import { accountRoute } from './routes/account';
 import { callbackRoute } from './routes/callback';
 import { emailLinkRoute } from './routes/email-link';
@@ -34,6 +35,14 @@ export const auth = new Hono<HonoAuthContext>()
   .use('/sessions', rejectEmbedSessionMiddleware)
   .use('/signout-all', rejectEmbedSessionMiddleware)
   .use('/signout-session', rejectEmbedSessionMiddleware)
+  // Solid Ten Sign: a staff account held for authenticator setup may set it up and sign out,
+  // nothing else here; and while the rule is on the authenticator cannot be turned off.
+  .use('/accounts', rejectHeldSessionMiddleware)
+  .use('/account/*', rejectHeldSessionMiddleware)
+  .use('/sessions', rejectHeldSessionMiddleware)
+  .use('/email-password/update-password', rejectHeldSessionMiddleware)
+  .use('/two-factor/disable', refuseTwoFactorDisableMiddleware)
+  .use('/email-password/2fa/disable', refuseTwoFactorDisableMiddleware)
   .get('/csrf', async (c) => {
     const csrfToken = await setCsrfCookie(c);
 

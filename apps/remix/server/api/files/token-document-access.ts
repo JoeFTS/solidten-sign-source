@@ -1,4 +1,4 @@
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { isRecipientAuthorized } from '@documenso/lib/server-only/document/is-recipient-authorized';
 import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import { getTemplateTokenAccessRule } from '@documenso/lib/server-only/template/st-template-token-access';
@@ -54,7 +54,7 @@ export const canTokenAccessDocument = async (
     return false;
   }
 
-  const { session, user } = await getOptionalSession(c);
+  const { session, user } = await getOptionalSessionUnlessHeld(c);
   const isLocked = session ? Boolean(await getInPersonLockId(session)) : false;
 
   // Solid Ten: the placeholder recipient of an enabled direct link stands for "whoever opens the

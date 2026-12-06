@@ -1,4 +1,4 @@
-import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { assertEmbedCscServiceSession } from '@documenso/ee/server-only/signing/csc/assert-embed-service-session';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
@@ -48,7 +48,7 @@ async function handleV1Loader({ params, request }: Route.LoaderArgs) {
 
   const token = params.token;
 
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const [document, fields, recipient, completedFields] = await Promise.all([
     getDocumentAndSenderByToken({
@@ -220,7 +220,7 @@ async function handleV2Loader({ params, request }: Route.LoaderArgs) {
 
   const token = params.token;
 
-  const { user } = await getOptionalSession(request);
+  const { user } = await getOptionalSessionUnlessHeld(request);
 
   const envelopeForSigning = await getEnvelopeForRecipientSigning({
     token,
@@ -409,7 +409,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
   }
 
   // Solid Ten Sign (A2-17): the recipient's ACCESS rule of /sign/<token>, before any data is loaded.
-  const { session, user } = await getOptionalSession(loaderArgs.request);
+  const { session, user } = await getOptionalSessionUnlessHeld(loaderArgs.request);
 
   if (!(await isEmbedRecipientAccessAllowed({ token, session, user }))) {
     throw data({ type: 'embed-authentication-required', email: foundRecipient.email }, { status: 401 });

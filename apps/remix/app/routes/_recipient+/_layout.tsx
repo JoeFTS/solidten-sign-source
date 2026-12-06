@@ -52,7 +52,7 @@ export default function RecipientLayout({ matches }: Route.ComponentProps) {
         <Outlet />
       </main>
 
-      {/* Solid Ten Sign: the AGPL source link on every recipient page (not in embeds: own layout).
+      {/* Solid Ten Sign: the footer Help link on every recipient page (not in embeds: own layout).
           H-D1: relative z-10 lifts it over the PDF viewer's padded last-page label. On a phone the
           signing page keeps its sign panel fixed at the bottom (z-50, stays on top), so the footer
           gets room to scroll clear of it there. */}

@@ -1,6 +1,10 @@
 import { extractCookieFromHeaders } from '@documenso/auth/server/lib/utils/cookies';
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { PREFERRED_TEAM_URL_COOKIE } from '@documenso/lib/constants/cookies';
+import {
+  isHeldForTwoFactorSetup,
+  STAFF_TWO_FACTOR_SETUP_PATH,
+} from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import { getTeams } from '@documenso/lib/server-only/team/get-teams';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { ZTeamUrlSchema } from '@documenso/trpc/server/team-router/schema';
@@ -12,6 +16,11 @@ export async function loader({ request }: Route.LoaderArgs) {
   const session = await getOptionalSession(request);
 
   // Embed sessions are rejected by the authenticated tree, so treat them as signed out here.
+  // Solid Ten Sign: before the team lookup, so the redirect does not name the team.
+  if (session.isAuthenticated && !session.session.isEmbed && isHeldForTwoFactorSetup(session.user)) {
+    throw redirect(STAFF_TWO_FACTOR_SETUP_PATH);
+  }
+
   if (session.isAuthenticated && !session.session.isEmbed) {
     const teamUrlCookie = extractCookieFromHeaders(PREFERRED_TEAM_URL_COOKIE, request.headers);
 

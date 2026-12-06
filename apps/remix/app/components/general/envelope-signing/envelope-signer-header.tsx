@@ -1,4 +1,3 @@
-import { NEXT_PUBLIC_ST_SOURCE_URL } from '@documenso/lib/constants/source-code';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { Badge } from '@documenso/ui/primitives/badge';
 import { Button } from '@documenso/ui/primitives/button';
@@ -191,15 +190,6 @@ const MobileDropdownMenu = () => {
         )}
 
         {!isEmbedSigning && <PublicLegalLinksDropdownMenuItems />}
-
-        {/* Solid Ten Sign: the AGPL source link (not in embeds). */}
-        {!isEmbedSigning && (
-          <DropdownMenuItem asChild className="text-muted-foreground text-xs">
-            <a href={NEXT_PUBLIC_ST_SOURCE_URL()} target="_blank" rel="noopener noreferrer">
-              <Trans>Source code</Trans>
-            </a>
-          </DropdownMenuItem>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

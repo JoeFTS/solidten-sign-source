@@ -47,7 +47,7 @@ test('[AUDIT2-F3][A2-38]: a manager sees the admin-only note, cannot pick On, an
   await expect(page.getByRole('option', { name: 'On', exact: true })).toHaveAttribute('aria-disabled', 'true');
 
   // Going back to "inherit" would make the organisation's soft-delete rule apply: refused, with the reason.
-  await page.getByRole('option', { name: 'Inherit from organisation' }).click();
+  await page.getByRole('option', { name: /Inherit from organi[sz]ation/ }).click();
   await page.getByTestId('retention-settings').getByRole('button', { name: /Save/ }).click();
 
   await expectToastTextToBeVisible(page, 'Only a team or organization admin');

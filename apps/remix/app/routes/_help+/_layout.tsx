@@ -8,7 +8,6 @@ import { Header as AuthenticatedHeader } from '~/components/general/app-header';
 import { BrandingLogo } from '~/components/general/branding-logo';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
 import { PublicLegalLinks } from '~/components/general/public-legal-links';
-import { SourceCodeNotice } from '~/components/general/source-code-notice';
 
 import type { Route } from './+types/_layout';
 
@@ -51,7 +50,6 @@ export default function HelpLayout() {
 
       <footer className="border-border border-t px-4 py-6">
         <PublicLegalLinks />
-        <SourceCodeNotice className="mt-2" showHelp={false} />
       </footer>
     </div>
   );

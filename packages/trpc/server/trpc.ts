@@ -3,6 +3,7 @@ import { AppError, AppErrorCode, genericErrorCodeToTrpcErrorCodeMap } from '@doc
 import { isInputValidationError } from '@documenso/lib/errors/database-error-kind';
 import { toPublicDatabaseError } from '@documenso/lib/errors/database-errors';
 import { createServerBusyError, isTransactionTimeoutError } from '@documenso/lib/errors/server-busy';
+import { isHeldForTwoFactorSetup } from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import {
   assertRecipientTokenAccess,
   readRecipientTokensFromInput,
@@ -25,6 +26,7 @@ import type { AnyZodObject } from 'zod';
 import { dataTransformer } from '../utils/data-transformer';
 import { assertTrpcInputShape, installBoundedZodErrorMessage } from '../utils/input-limits';
 import type { TrpcContext } from './context';
+import { assertTrpcSessionNotHeld } from './staff-two-factor-guard';
 
 // Can't import type from trpc-to-openapi because it breaks build, not sure why.
 export type TrpcRouteMeta = {
@@ -178,6 +180,8 @@ export const authenticatedMiddleware = t.middleware(async ({ ctx, next, path, me
   // Solid Ten Sign: a sign-in handed to signers for in-person signing cannot reach the host's account.
   await assertNotInPersonLocked(ctx.session);
 
+  assertTrpcSessionNotHeld(ctx.user);
+
   // Recreate the logger with a sub request ID to differentiate between batched
   // requests, as well as identifying attributes so every subsequent log line
   // (including errors) inherits them.
@@ -292,7 +296,11 @@ export const maybeAuthenticatedMiddleware = t.middleware(async ({ ctx, next, pat
   // Solid Ten Sign (S-L1): a sign-in locked for in-person signing is anonymous here too.
   const inPersonLock = await findInPersonLock(ctx);
 
-  const sessionUser = ctx.user && !ctx.user.disabled && isEmbedSessionAllowed && !inPersonLock ? ctx.user : null;
+  // Solid Ten Sign: so is a staff account held for authenticator setup.
+  const isHeld = isHeldForTwoFactorSetup(ctx.user);
+
+  const sessionUser =
+    ctx.user && !ctx.user.disabled && isEmbedSessionAllowed && !inPersonLock && !isHeld ? ctx.user : null;
   const sessionRecord = sessionUser ? ctx.session : null;
 
   // Resolve `auth` once so it stays in sync between the logger bindings and
@@ -350,6 +358,8 @@ export const adminMiddleware = t.middleware(async ({ ctx, next, path }) => {
   assertNotEmbedSession(ctx.session);
 
   await assertNotInPersonLocked(ctx.session);
+
+  assertTrpcSessionNotHeld(ctx.user);
 
   const isUserAdmin = isAdmin(ctx.user);
 
@@ -431,16 +441,20 @@ export const procedureMiddleware = t.middleware(async ({ ctx, next, path }) => {
   // Solid Ten Sign (S-L1): public procedures never see the host behind a locked sign-in.
   const inPersonLock = await findInPersonLock(ctx);
 
-  const nextCtx: TrpcContext = inPersonLock
-    ? {
-        ...ctx,
-        logger: trpcSessionLogger,
-        user: null,
-        session: null,
-        inPersonLock,
-        metadata: { ...ctx.metadata, auth: null },
-      }
-    : { ...ctx, logger: trpcSessionLogger, inPersonLock: null };
+  // Solid Ten Sign: nor a staff account held for authenticator setup.
+  const isHeld = isHeldForTwoFactorSetup(ctx.user);
+
+  const nextCtx: TrpcContext =
+    inPersonLock || isHeld
+      ? {
+          ...ctx,
+          logger: trpcSessionLogger,
+          user: null,
+          session: null,
+          inPersonLock,
+          metadata: { ...ctx.metadata, auth: null },
+        }
+      : { ...ctx, logger: trpcSessionLogger, inPersonLock: null };
 
   return await next({ ctx: nextCtx });
 });
@@ -498,7 +512,8 @@ const recipientTokenAccessMiddleware = t.middleware(async ({ ctx, next, path, ge
     return next();
   }
 
-  const isSignedIn = Boolean(ctx.session && ctx.user && !ctx.user.disabled);
+  // Solid Ten Sign: a staff account held for authenticator setup is not an identity here.
+  const isSignedIn = Boolean(ctx.session && ctx.user && !ctx.user.disabled && !isHeldForTwoFactorSetup(ctx.user));
   const inPersonLock = isSignedIn ? await findInPersonLock(ctx) : null;
 
   for (const token of tokens) {

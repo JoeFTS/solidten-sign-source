@@ -1,9 +1,14 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import {
+  isHeldForTwoFactorSetup,
+  STAFF_TWO_FACTOR_SETUP_PATH,
+} from '@documenso/lib/server-only/2fa/staff-two-factor-requirement';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
 import { getEnvelopeForRecipientSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-recipient-signing';
+import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import { getInPersonSigningToken } from '@documenso/lib/server-only/in-person/in-person-session';
 import { hideRecipientTokensIn } from '@documenso/lib/server-only/in-person/in-person-turn-token';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
@@ -39,6 +44,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   if (!session || !user) {
     throw redirect('/signin');
+  }
+
+  // Solid Ten Sign: a device handed to a signer stays here; the host without an authenticator app does not.
+  if (isHeldForTwoFactorSetup(user) && !(await getInPersonLockId(session))) {
+    throw redirect(STAFF_TWO_FACTOR_SETUP_PATH);
   }
 
   const { requestMetadata } = getOptionalLoaderContext();

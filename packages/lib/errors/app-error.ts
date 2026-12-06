@@ -129,6 +129,8 @@ export const genericErrorCodeToTrpcErrorCodeMap: Record<string, { code: string; 
   // Solid Ten: pdf-child/run-pdf-operation.ts.
   DOCUMENT_TOO_COMPLEX: { code: 'UNPROCESSABLE_CONTENT', status: 422 },
   [AppErrorCode.TWO_FACTOR_AUTH_FAILED]: { code: 'UNAUTHORIZED', status: 401 },
+  // Solid Ten Sign: also the refusal of a staff account held for authenticator setup.
+  [AppErrorCode.TWO_FACTOR_SETUP_REQUIRED]: { code: 'FORBIDDEN', status: 403 },
   [AppErrorCode.ENVELOPE_DRAFT]: { code: 'BAD_REQUEST', status: 400 },
   [AppErrorCode.ENVELOPE_COMPLETED]: { code: 'BAD_REQUEST', status: 400 },
   [AppErrorCode.ENVELOPE_REJECTED]: { code: 'BAD_REQUEST', status: 400 },
