@@ -7,6 +7,7 @@ import { areContentImagesReady, hasFailedContentImage } from '../../universal/co
 import { createPageItemsVisibilityApplier } from '../../universal/konva/page-items-visibility';
 import type { PageRenderData } from '../providers/envelope-render-provider';
 import { useCurrentEnvelopeRender } from '../providers/envelope-render-provider';
+import { useCanvasFontsVersion } from './use-canvas-fonts-version';
 
 type RenderFunction = (props: { stage: Konva.Stage; pageLayer: Konva.Layer }) => void;
 
@@ -59,6 +60,8 @@ export const usePageRenderer = (
   useEffect(() => {
     onReadyChange?.(isReady);
   }, [isReady, onReadyChange]);
+
+  const canvasFontsVersion = useCanvasFontsVersion();
 
   const stage = useRef<Konva.Stage | null>(null);
   const pageLayer = useRef<Konva.Layer | null>(null);
@@ -150,15 +153,13 @@ export const usePageRenderer = (
 
     applyPageItemsVisibility();
 
-    void document.fonts.ready.then(() => {
-      pageLayer.current?.batchDraw();
-    });
-
     return () => {
       stage.current?.destroy();
       stage.current = null;
     };
-  }, [isReady, scaledViewport]);
+    // Solid Ten Sign: a canvas font that finishes loading rebuilds the page like a zoom does,
+    // so text is measured again in that font (a repaint would keep the fallback font's lines).
+  }, [isReady, scaledViewport, canvasFontsVersion]);
 
   useEffect(() => {
     applyPageItemsVisibility();
