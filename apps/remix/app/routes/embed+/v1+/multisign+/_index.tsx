@@ -1,7 +1,9 @@
 import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
+import { useReportDocumentOpened } from '@documenso/lib/client-only/hooks/use-report-document-opened';
 import { IS_INSTANCE_CSC_MODE } from '@documenso/lib/constants/app';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
+import { isOpenedBySignerEnabled } from '@documenso/lib/server-only/document/opened-by-signer-flag';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { getRecipientByToken } from '@documenso/lib/server-only/recipient/get-recipient-by-token';
 import { ZSignDocumentEmbedDataSchema } from '@documenso/lib/types/embed-document-sign-schema';
@@ -10,7 +12,7 @@ import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
 import { prisma } from '@documenso/prisma';
 import { Alert, AlertDescription } from '@documenso/ui/primitives/alert';
 import { Trans } from '@lingui/react/macro';
-import { SigningStatus } from '@prisma/client';
+import { ReadStatus, SigningStatus } from '@prisma/client';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRevalidator } from 'react-router';
 
@@ -66,6 +68,7 @@ export async function loader({ request }: Route.LoaderArgs) {
       hidePoweredBy: false,
       allowWhitelabelling: false,
       hasUnsupportedTspEnvelope,
+      reportsOpened: isOpenedBySignerEnabled(),
     });
   }
 
@@ -103,11 +106,12 @@ export async function loader({ request }: Route.LoaderArgs) {
     hidePoweredBy,
     allowWhitelabelling,
     hasUnsupportedTspEnvelope,
+    reportsOpened: isOpenedBySignerEnabled(),
   });
 }
 
 export default function MultisignPage() {
-  const { envelopes, user, hidePoweredBy, allowWhitelabelling, hasUnsupportedTspEnvelope } =
+  const { envelopes, user, hidePoweredBy, allowWhitelabelling, hasUnsupportedTspEnvelope, reportsOpened } =
     useSuperLoaderData<typeof loader>();
 
   const revalidator = useRevalidator();
@@ -127,6 +131,11 @@ export default function MultisignPage() {
   const selectedRecipient = selectedDocument
     ? envelopes.find((e) => e.document.id === selectedDocument.id)?.recipient
     : null;
+
+  useReportDocumentOpened({
+    token: selectedRecipient?.token ?? null,
+    isEnabled: reportsOpened && selectedRecipient?.readStatus === ReadStatus.NOT_OPENED,
+  });
 
   const onSelectDocument = (document: (typeof envelopes)[number]['document']) => {
     setSelectedDocument(document);

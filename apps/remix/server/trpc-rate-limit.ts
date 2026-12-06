@@ -33,6 +33,7 @@ export const TRPC_SIGNING_PROCEDURES = new Set([
   'recipient.completeDocumentWithToken',
   'recipient.rejectDocumentWithToken',
   'lifecycle.getSigningLinkStatus',
+  'recipient.markDocumentOpenedWithToken',
 ]);
 
 const TRPC_FIELD_UPLOAD_PROCEDURE = 'fieldFile.upload';

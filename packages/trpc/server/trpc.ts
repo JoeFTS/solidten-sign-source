@@ -8,6 +8,7 @@ import {
   assertRecipientTokenAccess,
   readRecipientTokensFromInput,
 } from '@documenso/lib/server-only/document/assert-recipient-token-access';
+import { ensureOpenedBeforeSignerAction } from '@documenso/lib/server-only/document/mark-document-opened';
 import { assertNotInPersonLocked } from '@documenso/lib/server-only/in-person/assert-not-in-person-locked';
 import { getInPersonLockId } from '@documenso/lib/server-only/in-person/in-person-lock';
 import {
@@ -26,6 +27,7 @@ import type { AnyZodObject } from 'zod';
 import { dataTransformer } from '../utils/data-transformer';
 import { assertTrpcInputShape, installBoundedZodErrorMessage } from '../utils/input-limits';
 import type { TrpcContext } from './context';
+import { SIGNER_ACTION_PROCEDURES } from './signer-action-procedures';
 import { assertTrpcSessionNotHeld } from './staff-two-factor-guard';
 
 // Can't import type from trpc-to-openapi because it breaks build, not sure why.
@@ -516,10 +518,20 @@ const recipientTokenAccessMiddleware = t.middleware(async ({ ctx, next, path, ge
   const isSignedIn = Boolean(ctx.session && ctx.user && !ctx.user.disabled && !isHeldForTwoFactorSetup(ctx.user));
   const inPersonLock = isSignedIn ? await findInPersonLock(ctx) : null;
 
+  const accessUserId = isSignedIn && !inPersonLock ? ctx.user?.id : undefined;
+
   for (const token of tokens) {
     await assertRecipientTokenAccess({
       token,
-      userId: isSignedIn && !inPersonLock ? ctx.user?.id : undefined,
+      userId: accessUserId,
+    });
+  }
+
+  if (SIGNER_ACTION_PROCEDURES.has(path)) {
+    await ensureOpenedBeforeSignerAction({
+      tokens,
+      userId: accessUserId,
+      requestMetadata: ctx.metadata.requestMetadata,
     });
   }
 

@@ -20,6 +20,7 @@ import { EnvelopeType } from '@prisma/client';
 import { ZGenericSuccessResponse, ZSuccessResponseSchema } from '../schema';
 import { authenticatedProcedure, procedure, router } from '../trpc';
 import { findRecipientSuggestionsRoute } from './find-recipient-suggestions';
+import { markDocumentOpenedWithTokenRoute } from './mark-document-opened-with-token';
 import {
   ZCompleteDocumentWithTokenMutationSchema,
   ZCompleteDocumentWithTokenResponseSchema,
@@ -54,6 +55,8 @@ export const recipientRouter = router({
   suggestions: {
     find: findRecipientSuggestionsRoute,
   },
+
+  markDocumentOpenedWithToken: markDocumentOpenedWithTokenRoute,
 
   /**
    * @public

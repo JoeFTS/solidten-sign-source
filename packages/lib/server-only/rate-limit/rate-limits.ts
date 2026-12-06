@@ -129,6 +129,17 @@ export const apiV2RateLimit = createRateLimit({
   window: '1m',
 });
 
+// Solid Ten Sign: the signing page reports "opened" once per load, so 10 a minute per link covers a
+// reload storm. 600 per IP: an office of signers behind one address shares it, and calls with
+// invented tokens are held to the 100 a minute of the anonymous tRPC limit before they get here,
+// so they cannot use it up.
+export const documentOpenedReportRateLimit = createRateLimit({
+  action: 'recipient.mark-opened',
+  max: 10,
+  globalMax: 600,
+  window: '1m',
+});
+
 export const apiTrpcRateLimit = createRateLimit({
   action: 'api.trpc',
   max: 100,

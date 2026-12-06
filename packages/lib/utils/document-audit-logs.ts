@@ -549,6 +549,14 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       you: msg`You opened the document`,
       user: msg`${user} opened the document`,
     }))
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_VIEWED, data: { linkRequestOnly: true } }, () => ({
+      anonymous: msg({
+        message: `Signing link requested`,
+        context: `Audit log format`,
+      }),
+      you: msg`You requested the signing link`,
+      user: msg`The signing link for ${user} was requested`,
+    }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_VIEWED }, () => ({
       anonymous: msg({
         message: `Document viewed`,

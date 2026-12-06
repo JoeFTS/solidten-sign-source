@@ -613,6 +613,9 @@ export const ZDocumentAuditLogEventDocumentViewedSchema = z.object({
 
       return Array.isArray(unknownValue) ? unknownValue : [unknownValue];
     }, z.array(ZRecipientAccessAuthTypesSchema)),
+    // Solid Ten Sign: written with NEXT_PRIVATE_ST_OPENED_BY_SIGNER on, where a page load is only
+    // evidence that the link was requested (mail scanners request it too), not that anyone looked.
+    linkRequestOnly: z.boolean().optional(),
   }),
 });
 

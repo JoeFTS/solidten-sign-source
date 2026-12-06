@@ -20,6 +20,7 @@ import { RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLog } from '../../types/document-audit-logs';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
+import { getAuditLogTypeHeading } from '../../utils/opened-by-signer';
 import { capCertificateText } from '../../utils/signer-input-limits';
 import { ensureFontLibrary } from './helpers';
 
@@ -333,7 +334,7 @@ const renderRow = (options: RenderRowOptions) => {
     x: indicatorWidth + indicatorPaddingRight,
     y: 0,
     width: columnWidth - indicatorWidth - indicatorPaddingRight,
-    text: auditLog.type.replace(/_/g, ' '),
+    text: getAuditLogTypeHeading(auditLog),
     fontFamily: 'Inter',
     fontSize: textSm,
     fontStyle: fontMedium,

@@ -1,10 +1,12 @@
 import { getOptionalSessionUnlessHeld } from '@documenso/auth/server/lib/session/staff-two-factor-session';
 import { assertEmbedCscServiceSession } from '@documenso/ee/server-only/signing/csc/assert-embed-service-session';
+import { useReportDocumentOpened } from '@documenso/lib/client-only/hooks/use-report-document-opened';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
+import { shouldPageReportOpened } from '@documenso/lib/server-only/document/opened-by-signer-flag';
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
 import { isEmbedRecipientAccessAllowed } from '@documenso/lib/server-only/embedding/embed-recipient-access';
 import { resolveEmbedSignature } from '@documenso/lib/server-only/embedding/resolve-embed-signature';
@@ -395,6 +397,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     },
     select: {
       email: true,
+      readStatus: true,
       envelope: {
         select: {
           internalVersion: true,
@@ -432,12 +435,15 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     throw e;
   }
 
+  const reportsOpened = shouldPageReportOpened(foundRecipient.readStatus);
+
   if (foundRecipient.envelope.internalVersion === 2) {
     const payloadV2 = await handleV2Loader(loaderArgs);
 
     return superLoaderJson({
       version: 2,
       payload: payloadV2,
+      reportsOpened,
     } as const);
   }
 
@@ -446,11 +452,14 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
   return superLoaderJson({
     version: 1,
     payload: payloadV1,
+    reportsOpened,
   } as const);
 }
 
 export default function EmbedSignDocumentPage() {
-  const { version, payload } = useSuperLoaderData<typeof loader>();
+  const { version, payload, reportsOpened } = useSuperLoaderData<typeof loader>();
+
+  useReportDocumentOpened({ token: payload.token, isEnabled: reportsOpened });
 
   if (version === 1) {
     return <EmbedSignDocumentPageV1 data={payload} />;

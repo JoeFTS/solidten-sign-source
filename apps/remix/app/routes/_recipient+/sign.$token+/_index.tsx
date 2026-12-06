@@ -6,12 +6,14 @@ import {
 } from '@documenso/ee/server-only/signing/csc/cookies/blocking-error-cookie';
 import { readCscSadSessionFromRequest } from '@documenso/ee/server-only/signing/csc/cookies/sad-session-cookie';
 import { readCscServiceSessionFromRequest } from '@documenso/ee/server-only/signing/csc/cookies/service-session-cookie';
+import { useReportDocumentOpened } from '@documenso/lib/client-only/hooks/use-report-document-opened';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
 import { IS_INSTANCE_CSC_MODE } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
+import { shouldPageReportOpened } from '@documenso/lib/server-only/document/opened-by-signer-flag';
 import { viewedDocument } from '@documenso/lib/server-only/document/viewed-document';
 import { getEnvelopeForRecipientSigning } from '@documenso/lib/server-only/envelope/get-envelope-for-recipient-signing';
 import { getEnvelopeRequiredAccessData } from '@documenso/lib/server-only/envelope/get-envelope-required-access-data';
@@ -35,7 +37,7 @@ import { SigningCard3D } from '@documenso/ui/components/signing-card';
 import { Trans } from '@lingui/react/macro';
 import { DocumentSigningOrder, DocumentStatus, RecipientRole, SigningStatus } from '@prisma/client';
 import { Clock8 } from 'lucide-react';
-import { Link, redirect } from 'react-router';
+import { Link, redirect, useParams } from 'react-router';
 import { getOptionalLoaderContext } from 'server/utils/get-loader-session';
 import { match } from 'ts-pattern';
 
@@ -351,6 +353,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
       token,
     },
     select: {
+      readStatus: true,
       envelope: {
         select: {
           internalVersion: true,
@@ -387,6 +390,8 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     teamId: foundRecipient.envelope.teamId,
   });
 
+  const reportsOpened = shouldPageReportOpened(foundRecipient.readStatus);
+
   if (foundRecipient.envelope.internalVersion === 2) {
     const payloadV2 = await handleV2Loader(loaderArgs);
 
@@ -404,6 +409,7 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
         version: 2,
         payload: payloadV2,
         branding,
+        reportsOpened,
       } as const,
       responseHeaders ? { headers: responseHeaders } : undefined,
     );
@@ -416,12 +422,19 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
     version: 1,
     payload: payloadV1,
     branding,
+    reportsOpened,
   } as const);
 }
 
 export default function SigningPage() {
   const data = useSuperLoaderData<typeof loader>();
   const cspNonce = useCspNonce();
+  const { token } = useParams();
+
+  useReportDocumentOpened({
+    token: token ?? null,
+    isEnabled: !data.isSenderDisabled && data.reportsOpened && data.payload.isDocumentAccessValid,
+  });
 
   if (data.isSenderDisabled) {
     return <DocumentSigningSenderDisabledPage />;

@@ -2,19 +2,29 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
-import { EnvelopeType, ReadStatus, SendStatus, WebhookTriggerEvents } from '@prisma/client';
+import { EnvelopeType, ReadStatus } from '@prisma/client';
 
 import type { TDocumentAccessAuthTypes } from '../../types/document-auth';
-import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
-import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
+import { markRecipientOpened } from './mark-document-opened';
+import { isOpenedBySignerEnabled } from './opened-by-signer-flag';
 
 export type ViewedDocumentOptions = {
   token: string;
   recipientAccessAuth?: TDocumentAccessAuthTypes[];
   requestMetadata?: RequestMetadata;
+  /**
+   * Solid Ten Sign: in-person signing, where a staff member hands the device over, keeps marking
+   * "opened" on load whatever NEXT_PRIVATE_ST_OPENED_BY_SIGNER says.
+   */
+  isPersonPresent?: boolean;
 };
 
-export const viewedDocument = async ({ token, recipientAccessAuth, requestMetadata }: ViewedDocumentOptions) => {
+export const viewedDocument = async ({
+  token,
+  recipientAccessAuth,
+  requestMetadata,
+  isPersonPresent = false,
+}: ViewedDocumentOptions) => {
   const recipient = await prisma.recipient.findFirst({
     where: {
       token,
@@ -27,6 +37,10 @@ export const viewedDocument = async ({ token, recipientAccessAuth, requestMetada
   if (!recipient) {
     return;
   }
+
+  // Solid Ten Sign: with the switch on, a load proves only that the link was requested (a mail
+  // scanner requests it too); "opened" waits for a person (markDocumentOpenedWithToken).
+  const isLinkRequestOnly = !isPersonPresent && isOpenedBySignerEnabled();
 
   await prisma.documentAuditLog.create({
     data: createDocumentAuditLogData({
@@ -43,66 +57,16 @@ export const viewedDocument = async ({ token, recipientAccessAuth, requestMetada
         recipientName: recipient.name,
         recipientRole: recipient.role,
         accessAuth: recipientAccessAuth ?? [],
+        ...(isLinkRequestOnly ? { linkRequestOnly: true } : {}),
       },
     }),
   });
 
-  // Early return if already opened.
-  if (recipient.readStatus === ReadStatus.OPENED) {
+  if (isLinkRequestOnly || recipient.readStatus === ReadStatus.OPENED) {
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.recipient.update({
-      where: {
-        id: recipient.id,
-      },
-      data: {
-        // This handles cases where distribution is done manually
-        sendStatus: SendStatus.SENT,
-        readStatus: ReadStatus.OPENED,
-        // Only set sentAt if not already set (email may have been sent before they opened).
-        ...(!recipient.sentAt ? { sentAt: new Date() } : {}),
-      },
-    });
-
-    await tx.documentAuditLog.create({
-      data: createDocumentAuditLogData({
-        type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_OPENED,
-        envelopeId: recipient.envelopeId,
-        user: {
-          name: recipient.name,
-          email: recipient.email,
-        },
-        requestMetadata,
-        data: {
-          recipientEmail: recipient.email,
-          recipientId: recipient.id,
-          recipientName: recipient.name,
-          recipientRole: recipient.role,
-          accessAuth: recipientAccessAuth ?? [],
-        },
-      }),
-    });
-  });
-
   // Don't schedule reminders for manually distributed documents —
   // there's no email pathway to send them through.
-
-  const envelope = await prisma.envelope.findUniqueOrThrow({
-    where: {
-      id: recipient.envelopeId,
-    },
-    include: {
-      documentMeta: true,
-      recipients: true,
-    },
-  });
-
-  await triggerWebhook({
-    event: WebhookTriggerEvents.DOCUMENT_OPENED,
-    data: ZWebhookDocumentSchema.parse(mapEnvelopeToWebhookDocumentPayload(envelope)),
-    userId: envelope.userId,
-    teamId: envelope.teamId,
-  });
+  await markRecipientOpened({ recipient, recipientAccessAuth, requestMetadata });
 };

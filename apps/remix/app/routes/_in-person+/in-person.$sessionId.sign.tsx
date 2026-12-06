@@ -96,6 +96,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     token,
     requestMetadata,
     recipientAccessAuth: derivedRecipientAccessAuth,
+    isPersonPresent: true,
   }).catch(() => null);
 
   const branding = await loadRecipientBrandingByTeamId({ teamId: envelope.teamId });
