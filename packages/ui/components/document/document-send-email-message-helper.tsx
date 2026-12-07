@@ -20,6 +20,18 @@ export const DocumentSendEmailMessageHelper = () => {
           <code className="rounded bg-muted-foreground/20 p-1 text-muted-foreground text-sm">{'{document.name}'}</code>{' '}
           - <Trans>The document's name</Trans>
         </li>
+        <li className="text-muted-foreground">
+          <code className="rounded bg-muted-foreground/20 p-1 text-muted-foreground text-sm">{'{sender.name}'}</code> -{' '}
+          <Trans>The name of the person who sent the document</Trans>
+        </li>
+        <li className="text-muted-foreground">
+          <code className="rounded bg-muted-foreground/20 p-1 text-muted-foreground text-sm">{'{sender.email}'}</code> -{' '}
+          <Trans>The email of the person who sent the document</Trans>
+        </li>
+        <li className="text-muted-foreground">
+          <code className="rounded bg-muted-foreground/20 p-1 text-muted-foreground text-sm">{'{team.name}'}</code> -{' '}
+          <Trans>The team's name</Trans>
+        </li>
       </ul>
     </div>
   );

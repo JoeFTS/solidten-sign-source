@@ -1,4 +1,5 @@
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import type { Size } from '@documenso/lib/utils/geometry';
 import {
   Command,
   CommandDialog,
@@ -17,9 +18,11 @@ import { useMemo, useState } from 'react';
 import { fieldButtonList } from '../envelope-editor-fields-drag-drop';
 import { EnvelopeRecipientSelectorCommand } from '../envelope-recipient-selector';
 import { EnvelopeCanvasActionButton, EnvelopeCanvasActionButtonGroup } from './envelope-canvas-action-bar';
+import { EnvelopeCanvasFieldSizeButtons } from './envelope-canvas-field-size-buttons';
 
 type EnvelopeCanvasFieldActionButtonsProps = {
   selectedFieldFormIds: string[];
+  pageSize: Size;
   onDuplicate: () => void;
   onDuplicateOnAllPages: () => void;
   onDelete: () => void;
@@ -29,6 +32,7 @@ type EnvelopeCanvasFieldActionButtonsProps = {
 
 export const EnvelopeCanvasFieldActionButtons = ({
   selectedFieldFormIds,
+  pageSize,
   onDuplicate,
   onDuplicateOnAllPages,
   onDelete,
@@ -88,6 +92,8 @@ export const EnvelopeCanvasFieldActionButtons = ({
           icon={ShapesIcon}
           onClick={() => setShowFieldTypeSelector(true)}
         />
+
+        <EnvelopeCanvasFieldSizeButtons selectedFields={selectedFields} pageSize={pageSize} />
 
         <EnvelopeCanvasActionButton title={t`Duplicate`} icon={CopyPlusIcon} onClick={onDuplicate} />
 

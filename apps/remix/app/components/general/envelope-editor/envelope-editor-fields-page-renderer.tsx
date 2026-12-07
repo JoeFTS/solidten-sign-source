@@ -226,6 +226,7 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
         <EnvelopeCanvasActionBar nodes={currentSelection.groups} hidden={isTransforming}>
           <EnvelopeCanvasFieldActionButtons
             selectedFieldFormIds={currentSelection.groups.map((group) => group.id())}
+            pageSize={unscaledViewport}
             onDuplicate={fields.duplicateSelected}
             onDuplicateOnAllPages={fields.duplicateSelectedOnAllPages}
             onDelete={fields.deleteSelected}

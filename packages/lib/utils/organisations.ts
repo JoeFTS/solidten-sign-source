@@ -142,6 +142,8 @@ export const generateDefaultOrganisationSettings = (): Omit<OrganisationGlobalSe
     emailId: null,
     emailReplyTo: null,
     // emailReplyToName: null,
+    stEmailSubject: null,
+    stEmailMessage: null,
     emailDocumentSettings: DEFAULT_DOCUMENT_EMAIL_SETTINGS,
 
     defaultRecipients: null,

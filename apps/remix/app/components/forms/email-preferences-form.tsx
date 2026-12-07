@@ -2,6 +2,7 @@ import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/org
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { FROM_ADDRESS } from '@documenso/lib/constants/email';
 import { DEFAULT_DOCUMENT_EMAIL_SETTINGS, ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
+import { ST_EMAIL_MESSAGE_MAX_LENGTH, ST_EMAIL_SUBJECT_MAX_LENGTH } from '@documenso/lib/types/st-email-defaults';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
 import { DocumentEmailCheckboxes } from '@documenso/ui/components/document/document-email-checkboxes';
@@ -25,6 +26,7 @@ import { z } from 'zod';
 
 import { FormStickySaveBar } from './form-sticky-save-bar';
 import { InheritableField } from './inheritable-field';
+import { StEmailStandardFields } from './st-email-standard-fields';
 
 const ZEmailPreferencesFormSchema = z.object({
   emailId: z.string().nullable(),
@@ -32,22 +34,35 @@ const ZEmailPreferencesFormSchema = z.object({
   // emailReplyToName: z.string(),
   emailDocumentSettings: ZDocumentEmailSettingsSchema.nullable(),
   includeSenderDetails: z.boolean().nullable(),
+  stEmailSubject: z
+    .string()
+    .max(ST_EMAIL_SUBJECT_MAX_LENGTH)
+    .refine((value) => !/[\r\n]/.test(value), { message: 'The subject must be one line' })
+    .nullable(),
+  stEmailMessage: z.string().max(ST_EMAIL_MESSAGE_MAX_LENGTH).nullable(),
 });
 
 export type TEmailPreferencesFormSchema = z.infer<typeof ZEmailPreferencesFormSchema>;
 
 type SettingsSubset = Pick<
   TeamGlobalSettings,
-  'emailId' | 'emailReplyTo' | 'emailDocumentSettings' | 'includeSenderDetails'
+  'emailId' | 'emailReplyTo' | 'emailDocumentSettings' | 'includeSenderDetails' | 'stEmailSubject' | 'stEmailMessage'
 >;
 
 export type EmailPreferencesFormProps = {
   settings: SettingsSubset;
   canInherit: boolean;
   onFormSubmit: (data: TEmailPreferencesFormSchema) => Promise<void>;
+  /** Solid Ten: replies go to the document's sender; this setting is then only the fallback. */
+  isReplyToSenderEnabled?: boolean;
 };
 
-export const EmailPreferencesForm = ({ settings, onFormSubmit, canInherit }: EmailPreferencesFormProps) => {
+export const EmailPreferencesForm = ({
+  settings,
+  onFormSubmit,
+  canInherit,
+  isReplyToSenderEnabled = false,
+}: EmailPreferencesFormProps) => {
   const { user } = useSession();
   const organisation = useCurrentOrganisation();
 
@@ -62,6 +77,8 @@ export const EmailPreferencesForm = ({ settings, onFormSubmit, canInherit }: Ema
       // emailReplyToName: settings.emailReplyToName,
       emailDocumentSettings: settings.emailDocumentSettings,
       includeSenderDetails: settings.includeSenderDetails,
+      stEmailSubject: settings.stEmailSubject,
+      stEmailMessage: settings.stEmailMessage,
     },
     resolver: zodResolver(ZEmailPreferencesFormSchema),
   });
@@ -152,7 +169,14 @@ export const EmailPreferencesForm = ({ settings, onFormSubmit, canInherit }: Ema
                 </FormControl>
                 <FormMessage />
                 <FormDescription>
-                  <Trans>The email address which will show up in the "Reply To" field in emails</Trans>
+                  {isReplyToSenderEnabled ? (
+                    <Trans>
+                      Replies to document emails go to the person who sent the document. This address is used only when
+                      that person's address cannot be used, for example after they left the team
+                    </Trans>
+                  ) : (
+                    <Trans>The email address which will show up in the "Reply To" field in emails</Trans>
+                  )}
 
                   {canInherit && (
                     <span>
@@ -311,6 +335,8 @@ export const EmailPreferencesForm = ({ settings, onFormSubmit, canInherit }: Ema
               )}
             />
           )}
+
+          <StEmailStandardFields form={form} canInherit={canInherit} />
 
           <FormStickySaveBar
             isDirty={form.formState.isDirty}

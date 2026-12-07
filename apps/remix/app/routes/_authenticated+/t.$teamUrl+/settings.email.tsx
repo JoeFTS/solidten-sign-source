@@ -1,13 +1,18 @@
+import { isStReplyToSenderEnabled } from '@documenso/lib/constants/st-email-defaults';
 import { trpc } from '@documenso/trpc/react';
 import { SpinnerBox } from '@documenso/ui/primitives/spinner';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { useLingui } from '@lingui/react/macro';
+import { useLoaderData } from 'react-router';
 
 import { EmailPreferencesForm, type TEmailPreferencesFormSchema } from '~/components/forms/email-preferences-form';
 import { SettingsHeader } from '~/components/general/settings-header';
 import { useCurrentTeam } from '~/providers/team';
 
+export const loader = () => ({ isReplyToSenderEnabled: isStReplyToSenderEnabled() });
+
 export default function TeamEmailSettingsGeneral() {
+  const { isReplyToSenderEnabled } = useLoaderData<typeof loader>();
   const { t } = useLingui();
   const { toast } = useToast();
 
@@ -21,7 +26,8 @@ export default function TeamEmailSettingsGeneral() {
 
   const onEmailPreferencesSubmit = async (data: TEmailPreferencesFormSchema) => {
     try {
-      const { emailId, emailReplyTo, emailDocumentSettings, includeSenderDetails } = data;
+      const { emailId, emailReplyTo, emailDocumentSettings, includeSenderDetails, stEmailSubject, stEmailMessage } =
+        data;
 
       await updateTeamSettings({
         teamId: team.id,
@@ -29,6 +35,8 @@ export default function TeamEmailSettingsGeneral() {
           emailId,
           emailReplyTo,
           // emailReplyToName,
+          stEmailSubject,
+          stEmailMessage,
           emailDocumentSettings,
           includeSenderDetails,
         },
@@ -62,6 +70,7 @@ export default function TeamEmailSettingsGeneral() {
           canInherit={true}
           settings={teamWithSettings.teamSettings}
           onFormSubmit={onEmailPreferencesSubmit}
+          isReplyToSenderEnabled={isReplyToSenderEnabled}
         />
       </section>
     </div>

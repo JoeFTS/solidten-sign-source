@@ -12,6 +12,7 @@ import {
   type TDocumentDelivery,
 } from '../../../server-only/email/document-email-attachments';
 import { getEmailContext } from '../../../server-only/email/get-email-context';
+import { getStSenderTemplateVariables } from '../../../server-only/email/st-envelope-sender';
 import { getStoredDocumentBytes } from '../../../server-only/email/stored-document-size';
 import { getInPersonCompletionEmailRecipientIds } from '../../../server-only/in-person/in-person-completion-email';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
@@ -59,6 +60,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
         select: {
           id: true,
           url: true,
+          name: true,
         },
       },
     },
@@ -90,6 +92,16 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
   }
 
   const { user: owner } = envelope;
+
+  // Solid Ten: a direct template's own subject and message may use the {sender.*} and {team.name} placeholders.
+  const stSenderVariables = isDirectTemplate
+    ? await getStSenderTemplateVariables({
+        teamId: envelope.teamId,
+        envelopeId: envelope.id,
+        teamName: envelope.team.name,
+        replyToEmail,
+      })
+    : {};
 
   // Solid Ten: decide from the stored size before loading anything, so a large document (also
   // in a job queued before this change) never sits in memory to be attached (LD2-B).
@@ -280,6 +292,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
         'signer.name': recipient.name,
         'signer.email': recipient.email,
         'document.name': envelope.title,
+        ...stSenderVariables,
       };
 
       const downloadLink = `${NEXT_PUBLIC_WEBAPP_URL()}/sign/${recipient.token}/complete`;

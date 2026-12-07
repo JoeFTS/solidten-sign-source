@@ -166,6 +166,7 @@ export const requestPublicFormCode = async ({
       teamId: envelope.teamId,
     },
     meta: envelope.documentMeta,
+    isSenderReplyToAllowed: false,
   });
 
   const i18n = await getI18nInstance(emailLanguage);

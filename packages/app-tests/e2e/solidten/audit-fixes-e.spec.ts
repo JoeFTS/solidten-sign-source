@@ -157,7 +157,8 @@ test('[AUD-C4 follow-up]: an anonymous visitor does not stop the fixed signer or
   expect(await waitForMail(seeded.owner.email, /^Document created from direct template$/)).toBe(true);
 
   // Point 3: the signer the owner set gets the signing request.
-  expect(await waitForMail(seeded.laterEmail, /invited you to sign/)).toBe(true);
+  // Solid Ten: "Please sign: <title>" with NEXT_PRIVATE_ST_EMAIL_SUBJECT_WITH_TITLE on.
+  expect(await waitForMail(seeded.laterEmail, /invited you to sign|^Please sign: /)).toBe(true);
 
   const fixed = await prisma.recipient.findFirstOrThrow({
     where: { envelopeId, email: seeded.laterEmail },

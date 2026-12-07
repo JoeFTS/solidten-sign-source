@@ -1099,6 +1099,10 @@ model OrganisationGlobalSettings {
 
   emailReplyTo          String?
   // emailReplyToName      String? // Placeholder for future feature.
+
+  // Solid Ten Sign: the standard subject and message of a signing request (team null = inherit).
+  stEmailSubject String?
+  stEmailMessage String?
   emailDocumentSettings Json /// [DocumentEmailSettings] @zod.custom.use(ZDocumentEmailSettingsSchema)
 
   brandingEnabled        Boolean @default(false)
@@ -1156,6 +1160,10 @@ model TeamGlobalSettings {
 
   emailReplyTo          String?
   // emailReplyToName      String? // Placeholder for future feature.
+
+  // Solid Ten Sign: the standard subject and message of a signing request (team null = inherit).
+  stEmailSubject String?
+  stEmailMessage String?
   emailDocumentSettings Json? /// [DocumentEmailSettingsNullable] @zod.custom.use(ZDocumentEmailSettingsSchema)
 
   brandingEnabled        Boolean?

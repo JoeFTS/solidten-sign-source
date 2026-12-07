@@ -3,9 +3,9 @@ import { useDocumentElement } from '@documenso/lib/client-only/hooks/use-documen
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { IS_FILE_UPLOAD_ENABLED } from '@documenso/lib/constants/field-file';
 import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
-import { FIELD_META_DEFAULT_VALUES } from '@documenso/lib/types/field-meta';
 import { nanoid } from '@documenso/lib/universal/id';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
+import { getSolidTenNewFieldMeta } from '@documenso/lib/utils/solidten-field-size';
 import { SignatureIcon } from '@documenso/ui/icons/signature';
 import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import { cn } from '@documenso/ui/lib/utils';
@@ -27,11 +27,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const MIN_HEIGHT_PX = 12;
-const MIN_WIDTH_PX = 36;
-
-const DEFAULT_HEIGHT_PX = MIN_HEIGHT_PX * 2.5;
-const DEFAULT_WIDTH_PX = MIN_WIDTH_PX * 2.5;
+import { getNewFieldBoundsPx } from './solidten-new-field-bounds';
 
 export const fieldButtonList = [
   {
@@ -153,6 +149,10 @@ export const EnvelopeEditorFieldDragDrop = ({
 
   const onMouseMove = useCallback(
     (event: MouseEvent) => {
+      if (selectedField) {
+        fieldBounds.current = getNewFieldBoundsPx(selectedField, getPage(event, PDF_VIEWER_PAGE_SELECTOR));
+      }
+
       setIsFieldWithinBounds(
         isWithinPageBounds(event, PDF_VIEWER_PAGE_SELECTOR, fieldBounds.current.width, fieldBounds.current.height),
       );
@@ -162,7 +162,7 @@ export const EnvelopeEditorFieldDragDrop = ({
         y: event.clientY - fieldBounds.current.height / 2,
       });
     },
-    [isWithinPageBounds],
+    [isWithinPageBounds, selectedField, getPage],
   );
 
   const onMouseClick = useCallback(
@@ -172,6 +172,8 @@ export const EnvelopeEditorFieldDragDrop = ({
       }
 
       const $page = getPage(event, PDF_VIEWER_PAGE_SELECTOR);
+
+      fieldBounds.current = getNewFieldBoundsPx(selectedField, $page);
 
       if (
         !$page ||
@@ -207,7 +209,7 @@ export const EnvelopeEditorFieldDragDrop = ({
         width: fieldPageWidth,
         height: fieldPageHeight,
         recipientId: selectedRecipientId,
-        fieldMeta: structuredClone(FIELD_META_DEFAULT_VALUES[selectedField]),
+        fieldMeta: getSolidTenNewFieldMeta(selectedField),
       };
 
       editorFields.addField(field);
@@ -217,30 +219,6 @@ export const EnvelopeEditorFieldDragDrop = ({
     },
     [isWithinPageBounds, selectedField, selectedRecipientId, selectedEnvelopeItemId, getPage, editorFields],
   );
-
-  useEffect(() => {
-    const observer = new MutationObserver((_mutations) => {
-      const $page = document.querySelector(PDF_VIEWER_PAGE_SELECTOR);
-
-      if (!$page) {
-        return;
-      }
-
-      fieldBounds.current = {
-        height: Math.max(DEFAULT_HEIGHT_PX),
-        width: Math.max(DEFAULT_WIDTH_PX),
-      };
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
 
   useEffect(() => {
     if (selectedField) {

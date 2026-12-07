@@ -22,8 +22,9 @@ import {
 } from '../../utils/team-global-settings-to-branding';
 import { extractDerivedTeamSettings } from '../../utils/teams';
 import { resolveEmailTransport } from './resolve-email-transport';
+import { resolveStEmailReplyTo } from './st-envelope-sender';
 
-type EmailMetaOption = Partial<Pick<DocumentMeta, 'emailId' | 'emailReplyTo' | 'language'>>;
+type EmailMetaOption = Partial<Pick<DocumentMeta, 'id' | 'emailId' | 'emailReplyTo' | 'language'>>;
 
 type BaseGetEmailContextOptions = {
   /**
@@ -62,6 +63,17 @@ type RecipientGetEmailContextOptions = BaseGetEmailContextOptions & {
    * pass it in if it is available.
    */
   meta: EmailMetaOption | null | undefined;
+
+  /**
+   * Solid Ten: the envelope owner, for an email whose envelope can no longer be found from `meta.id`.
+   */
+  senderUserId?: number;
+
+  /**
+   * Solid Ten: false for an email a stranger can trigger (public-form code), so it never carries
+   * the envelope owner's address.
+   */
+  isSenderReplyToAllowed?: boolean;
 };
 
 type GetEmailContextOptions = InternalGetEmailContextOptions | RecipientGetEmailContextOptions;
@@ -142,7 +154,13 @@ export const getEmailContext = async (options: GetEmailContextOptions): Promise<
     };
   }
 
-  const replyToEmail = meta?.emailReplyTo || emailContext.settings.emailReplyTo || undefined;
+  const replyToEmail = await resolveStEmailReplyTo({
+    source,
+    meta,
+    senderUserId: options.senderUserId,
+    isSenderReplyToAllowed: options.isSenderReplyToAllowed ?? true,
+    settingReplyTo: emailContext.settings.emailReplyTo,
+  });
 
   const senderEmailId = match(meta?.emailId)
     .with(P.string, (emailId) => emailId) // Explicit string means to use the provided email ID.

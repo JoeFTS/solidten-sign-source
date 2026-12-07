@@ -9,6 +9,8 @@ const SEND_DOCUMENT_DELETED_EMAILS_JOB_DEFINITION_SCHEMA = z.object({
   documentName: z.string(),
   inviterName: z.string().optional(),
   inviterEmail: z.string(),
+  /** Solid Ten: the envelope owner (the envelope is gone when this runs). Absent in older queued jobs. */
+  senderUserId: z.number().optional(),
   /**
    * The document's email meta (sender, reply-to, language). Captured before the
    * envelope is hard-deleted so `getEmailContext` resolves the exact same

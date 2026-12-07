@@ -17,6 +17,7 @@ import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import { RECIPIENT_ROLE_TO_EMAIL_TYPE, RECIPIENT_ROLES_DESCRIPTION } from '../../../constants/recipient-roles';
 import { buildEnvelopeEmailHeaders } from '../../../server-only/email/build-envelope-email-headers';
 import { getEmailContext } from '../../../server-only/email/get-email-context';
+import { getStSenderTemplateVariables } from '../../../server-only/email/st-envelope-sender';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
 import { updateRecipientNextReminder } from '../../../server-only/recipient/update-recipient-next-reminder';
 import { deliverSigningSms, markRecipientSentBySms } from '../../../server-only/sms/deliver-signing-sms';
@@ -28,6 +29,8 @@ import { unsafeBuildEnvelopeIdQuery } from '../../../utils/envelope';
 import { renderCustomEmailTemplate } from '../../../utils/render-custom-email-template';
 import { renderEmailWithI18N } from '../../../utils/render-email-with-i18n';
 import { shouldShowNewAccountWarning } from '../../../utils/sender-trust';
+import { getStBuiltInSubjectWithTitle } from '../../../utils/st-email-subject';
+import { resolveStEmailMessageTemplate, resolveStEmailSubject } from '../../../utils/st-email-template';
 import type { JobRunIO } from '../../client/_internal/job';
 import type { TSendSigningEmailJobDefinition } from './send-signing-email';
 
@@ -160,7 +163,13 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
 
   const recipientActionVerb = i18n._(RECIPIENT_ROLES_DESCRIPTION[recipient.role].actionVerb).toLowerCase();
 
-  let emailMessage = customEmail?.message || '';
+  // Solid Ten: the document's own message, else the team or organisation standard.
+  const stMessageTemplate = resolveStEmailMessageTemplate({
+    documentMessage: customEmail?.message,
+    standardMessage: settings.stEmailMessage,
+  });
+
+  let emailMessage = stMessageTemplate;
   let emailSubject = i18n._(msg`Please ${recipientActionVerb} this document`);
 
   if (selfSigner) {
@@ -179,7 +188,7 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
 
   if (organisationType === OrganisationType.ORGANISATION) {
     emailSubject = i18n._(msg`${team.name} invited you to ${recipientActionVerb} a document`);
-    emailMessage = customEmail?.message ?? '';
+    emailMessage = stMessageTemplate;
 
     if (!emailMessage) {
       const inviterName = user.name || '';
@@ -192,10 +201,27 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
     }
   }
 
+  emailSubject =
+    getStBuiltInSubjectWithTitle({
+      i18n,
+      actionVerb: recipientActionVerb,
+      documentTitle: envelope.title,
+      isOrganisation: organisationType === OrganisationType.ORGANISATION,
+      isSelfSigner: selfSigner,
+      isDirectTemplate,
+      isReminder: false,
+    }) ?? emailSubject;
+
   const customEmailTemplate = {
     'signer.name': name,
     'signer.email': email,
     'document.name': envelope.title,
+    ...(await getStSenderTemplateVariables({
+      teamId: envelope.teamId,
+      envelopeId: envelope.id,
+      teamName: team.name,
+      replyToEmail,
+    })),
   };
 
   const assetBaseUrl = NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000';
@@ -271,7 +297,12 @@ export const run = async ({ payload, io }: { payload: TSendSigningEmailJobDefini
         },
         from: senderEmail,
         replyTo: replyToEmail,
-        subject: renderCustomEmailTemplate(documentMeta?.subject || emailSubject, customEmailTemplate),
+        subject: resolveStEmailSubject({
+          documentSubject: documentMeta?.subject,
+          standardSubject: settings.stEmailSubject,
+          builtInSubject: emailSubject,
+          variables: customEmailTemplate,
+        }),
         html,
         text,
         headers: buildEnvelopeEmailHeaders({

@@ -7,6 +7,7 @@ import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipient
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
 import { ZDocumentMetaDateFormatSchema, ZDocumentMetaTimezoneSchema } from '@documenso/lib/types/document-meta';
 import { DocumentVisibility } from '@documenso/lib/types/document-visibility';
+import { ZStEmailMessageSchema, ZStEmailSubjectSchema } from '@documenso/lib/types/st-email-defaults';
 import { ZSanitizeBrandingCssWarningSchema } from '@documenso/lib/utils/sanitize-branding-css';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { z } from 'zod';
@@ -45,6 +46,8 @@ export const ZUpdateTeamSettingsRequestSchema = z.object({
     emailReplyTo: zEmail().nullish(),
     // emailReplyToName: z.string().nullish(),
     emailDocumentSettings: ZDocumentEmailSettingsSchema.nullish(),
+    stEmailSubject: ZStEmailSubjectSchema,
+    stEmailMessage: ZStEmailMessageSchema,
 
     // Default recipients settings.
     defaultRecipients: ZDefaultRecipientsSchema.nullish(),

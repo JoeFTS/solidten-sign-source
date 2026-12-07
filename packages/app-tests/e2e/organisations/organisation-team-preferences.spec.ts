@@ -1,3 +1,4 @@
+import { isStReplyToSenderEnabled } from '@documenso/lib/constants/st-email-defaults';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
 import { prisma } from '@documenso/prisma';
 import { DocumentVisibility } from '@documenso/prisma/client';
@@ -6,6 +7,8 @@ import { seedUser } from '@documenso/prisma/seed/users';
 import { expect, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
+
+const IS_ST_REPLY_TO_SENDER_ON = isStReplyToSenderEnabled();
 
 test('[ORGANISATIONS]: manage document preferences', async ({ page }) => {
   const { user, organisation, team } = await seedUser({
@@ -293,7 +296,8 @@ test('[ORGANISATIONS]: manage email preferences', async ({ page }) => {
     },
   });
 
-  expect(teamOverrideDocumentMeta.emailReplyTo).toEqual('team@example.com');
+  // Solid Ten: with NEXT_PRIVATE_ST_REPLY_TO_SENDER on, the setting is applied at send time, not copied.
+  expect(teamOverrideDocumentMeta.emailReplyTo).toEqual(IS_ST_REPLY_TO_SENDER_ON ? null : 'team@example.com');
   expect(teamOverrideDocumentMeta.emailSettings).toEqual({
     recipientSigned: true,
     recipientSigningRequest: false,
@@ -342,7 +346,8 @@ test('[ORGANISATIONS]: manage email preferences', async ({ page }) => {
     },
   });
 
-  expect(documentMeta.emailReplyTo).toEqual('organisation@documenso.com');
+  // Solid Ten: with NEXT_PRIVATE_ST_REPLY_TO_SENDER on, the setting is applied at send time, not copied.
+  expect(documentMeta.emailReplyTo).toEqual(IS_ST_REPLY_TO_SENDER_ON ? null : 'organisation@documenso.com');
   expect(documentMeta.emailSettings).toEqual({
     recipientSigningRequest: true,
     recipientRemoved: true,

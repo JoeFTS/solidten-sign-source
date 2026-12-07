@@ -54,6 +54,8 @@ export const updateOrganisationSettingsRoute = authenticatedProcedure
       emailReplyTo,
       // emailReplyToName,
       emailDocumentSettings,
+      stEmailSubject,
+      stEmailMessage,
 
       // AI features settings.
       aiFeaturesEnabled,
@@ -182,6 +184,8 @@ export const updateOrganisationSettingsRoute = authenticatedProcedure
             emailReplyTo,
             // emailReplyToName,
             emailDocumentSettings,
+            stEmailSubject,
+            stEmailMessage,
 
             // AI features settings.
             aiFeaturesEnabled,

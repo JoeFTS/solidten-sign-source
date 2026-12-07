@@ -1,6 +1,7 @@
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import type { ImageLoadingState, PageRenderData } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { PDF_VIEWER_PAGE_CLASSNAME } from '@documenso/lib/constants/pdf-viewer';
+import { PDF_PAGE_SCALE_ATTRIBUTE } from '@documenso/lib/constants/solidten-field-defaults';
 import { cn } from '@documenso/ui/lib/utils';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -633,9 +634,11 @@ const usePdfPageImage = ({ pageNumber, pdf, scale, scaledWidth, scaledHeight }: 
       onError: () => setImageLoadingState('error'),
       src: imageUrl,
       'data-page-number': pageNumber,
+      // Solid Ten Sign: new fields are sized in PDF points (solidten-field-defaults.ts).
+      [PDF_PAGE_SCALE_ATTRIBUTE]: scale,
       draggable: false,
     }),
-    [scaledWidth, scaledHeight, imageUrl, pageNumber],
+    [scaledWidth, scaledHeight, imageUrl, pageNumber, scale],
   );
 
   return {

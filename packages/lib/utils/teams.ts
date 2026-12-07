@@ -202,6 +202,8 @@ export const generateDefaultTeamSettings = (): Omit<TeamGlobalSettings, 'id' | '
     emailId: null,
     emailReplyTo: null,
     // emailReplyToName: null,
+    stEmailSubject: null,
+    stEmailMessage: null,
 
     defaultRecipients: null,
 

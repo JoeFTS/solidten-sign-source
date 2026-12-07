@@ -52,6 +52,8 @@ export const updateTeamSettingsRoute = authenticatedProcedure
       emailReplyTo,
       // emailReplyToName,
       emailDocumentSettings,
+      stEmailSubject,
+      stEmailMessage,
 
       // Default recipients settings.
       defaultRecipients,
@@ -184,6 +186,8 @@ export const updateTeamSettingsRoute = authenticatedProcedure
             emailReplyTo,
             // emailReplyToName,
             emailDocumentSettings: emailDocumentSettings === null ? Prisma.DbNull : emailDocumentSettings,
+            stEmailSubject,
+            stEmailMessage,
             defaultRecipients: defaultRecipients === null ? Prisma.DbNull : defaultRecipients,
 
             // AI features settings.

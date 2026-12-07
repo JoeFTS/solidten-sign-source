@@ -30,9 +30,12 @@ import { UNVERIFIED_RECIPIENT_EMAIL_MESSAGE } from '../../utils/recipient-mail';
 import { isRecipientEmailValidForSending } from '../../utils/recipients';
 import { renderEmailWithI18N } from '../../utils/render-email-with-i18n';
 import { shouldShowNewAccountWarning } from '../../utils/sender-trust';
+import { getStBuiltInSubjectWithTitle } from '../../utils/st-email-subject';
+import { resolveStEmailMessageTemplate, resolveStEmailSubject } from '../../utils/st-email-template';
 import { clearEmailAccessCodeDailyBlock } from '../2fa/email/email-access-code-lockout';
 import { buildEnvelopeEmailHeaders } from '../email/build-envelope-email-headers';
 import { getEmailContext } from '../email/get-email-context';
+import { getStSenderTemplateVariables } from '../email/st-envelope-sender';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertOrganisationRatesAndLimits } from '../rate-limit/assert-organisation-rates-and-limits';
 import { updateRecipientNextReminder } from '../recipient/update-recipient-next-reminder';
@@ -258,6 +261,13 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
     type: 'email',
   });
 
+  const stSenderVariables = await getStSenderTemplateVariables({
+    teamId: envelope.teamId,
+    envelopeId: envelope.id,
+    teamName: envelope.team.name,
+    replyToEmail,
+  });
+
   const isNewAccountSender = shouldShowNewAccountWarning({
     userCreatedAt: user.createdAt,
     organisationClaim: claims,
@@ -282,7 +292,11 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
       // normal signing request, not a "Reminder".
       const isFirstDelivery = recipient.sendStatus === SendStatus.NOT_SENT;
 
-      let emailMessage = envelope.documentMeta.message || '';
+      // Solid Ten: the document's own message, else the team or organisation standard.
+      let emailMessage = resolveStEmailMessageTemplate({
+        documentMessage: envelope.documentMeta.message,
+        standardMessage: settings.stEmailMessage,
+      });
       let emailSubject = isFirstDelivery
         ? i18n._(msg`Please ${recipientActionVerb} this document`)
         : i18n._(msg`Reminder: Please ${recipientActionVerb} this document`);
@@ -312,10 +326,22 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
         }
       }
 
+      emailSubject =
+        getStBuiltInSubjectWithTitle({
+          i18n,
+          actionVerb: recipientActionVerb,
+          documentTitle: envelope.title,
+          isOrganisation: organisationType === OrganisationType.ORGANISATION,
+          isSelfSigner: selfSigner,
+          isDirectTemplate: false,
+          isReminder: !isFirstDelivery,
+        }) ?? emailSubject;
+
       const customEmailTemplate = {
         'signer.name': name,
         'signer.email': email,
         'document.name': envelope.title,
+        ...stSenderVariables,
       };
 
       const assetBaseUrl = NEXT_PUBLIC_WEBAPP_URL() || 'http://localhost:3000';
@@ -362,12 +388,13 @@ export const resendDocument = async ({ id, userId, recipients, teamId, requestMe
         },
         from: senderEmail,
         replyTo: replyToEmail,
-        subject: envelope.documentMeta.subject
-          ? renderCustomEmailTemplate(
-              isFirstDelivery ? envelope.documentMeta.subject : i18n._(msg`Reminder: ${envelope.documentMeta.subject}`),
-              customEmailTemplate,
-            )
-          : emailSubject,
+        subject: resolveStEmailSubject({
+          documentSubject: envelope.documentMeta.subject,
+          standardSubject: settings.stEmailSubject,
+          builtInSubject: emailSubject,
+          variables: customEmailTemplate,
+          wrap: (subject) => (isFirstDelivery ? subject : i18n._(msg`Reminder: ${subject}`)),
+        }),
         html,
         text,
         headers: buildEnvelopeEmailHeaders({

@@ -41,6 +41,7 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { match } from 'ts-pattern';
 import * as z from 'zod';
+import { toStDistributeMeta, useStDistributeDialogDefaults } from '~/components/dialogs/st-distribute-dialog-defaults';
 import {
   createDefaultScheduleSendValue,
   ScheduleSendFields,
@@ -107,6 +108,8 @@ export const EnvelopeDistributeDialog = ({
     watch,
     formState: { isSubmitting },
   } = form;
+
+  const { data: stEmailDefaults } = useStDistributeDialogDefaults({ envelope, form, isOpen });
 
   const { data: emailData, isLoading: isLoadingEmails } = trpc.enterprise.organisation.email.find.useQuery(
     {
@@ -220,8 +223,10 @@ export const EnvelopeDistributeDialog = ({
 
   const isScheduling = scheduleSendValue.isEnabled && distributionMethod === DocumentDistributionMethod.EMAIL;
 
-  const onFormSubmit = async ({ meta }: TEnvelopeDistributeFormSchema) => {
+  const onFormSubmit = async ({ meta: formMeta }: TEnvelopeDistributeFormSchema) => {
     setRefusal(null);
+
+    const meta = toStDistributeMeta({ formMeta, storedMeta: envelope.documentMeta, defaults: stEmailDefaults });
 
     try {
       if (isScheduling) {
@@ -469,7 +474,11 @@ export const EnvelopeDistributeDialog = ({
                                   </FormLabel>
 
                                   <FormControl>
-                                    <Input {...field} maxLength={255} />
+                                    <Input
+                                      {...field}
+                                      maxLength={255}
+                                      placeholder={stEmailDefaults?.standardSubject || stEmailDefaults?.builtInSubject}
+                                    />
                                   </FormControl>
                                   <FormMessage />
                                 </FormItem>
@@ -500,6 +509,7 @@ export const EnvelopeDistributeDialog = ({
                                       className="mt-2 h-16 resize-none bg-background"
                                       {...field}
                                       maxLength={5000}
+                                      placeholder={stEmailDefaults?.standardMessage || stEmailDefaults?.builtInMessage}
                                     />
                                   </FormControl>
                                   <FormMessage />

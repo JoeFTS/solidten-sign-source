@@ -24,6 +24,7 @@ import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { keepFieldLogicMeta } from '@documenso/lib/utils/field-conditions';
 import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
+import { keepFieldOverflowMeta } from '@documenso/lib/utils/solidten-field-size';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
@@ -73,6 +74,7 @@ import { EditorFieldSignatureForm } from '~/components/forms/editor/editor-field
 import { EditorFieldTextForm } from '~/components/forms/editor/editor-field-text-form';
 import { EnvelopePdfViewer } from '~/components/general/pdf-viewer/envelope-pdf-viewer';
 import { useCurrentTeam } from '~/providers/team';
+import { useFieldSizeRevision } from './canvas/envelope-canvas-field-size-buttons';
 import { ContentImageUploadDialog } from './content-image-upload-dialog';
 import { ContentSettingsFormProvider } from './content-settings-form-provider';
 import { EnvelopeEditorContentDragDrop } from './envelope-editor-content-drag-drop';
@@ -143,6 +145,7 @@ export const EnvelopeEditorFieldsPage = () => {
   );
 
   const selectedField = useMemo(() => structuredClone(editorFields.selectedField), [editorFields.selectedField]);
+  const fieldSizeRevision = useFieldSizeRevision();
 
   const selectedContent = useMemo(
     () => structuredClone(editorContents.selectedContent),
@@ -201,7 +204,10 @@ export const EnvelopeEditorFieldsPage = () => {
       return;
     }
 
-    const nextFieldMeta = keepFieldLogicMeta(selectedField.fieldMeta, fieldMeta);
+    const nextFieldMeta = keepFieldOverflowMeta(
+      selectedField.fieldMeta,
+      keepFieldLogicMeta(selectedField.fieldMeta, fieldMeta),
+    );
     const isMetaSame = isDeepEqual(selectedField.fieldMeta, nextFieldMeta);
 
     if (!isMetaSame) {
@@ -545,7 +551,7 @@ export const EnvelopeEditorFieldsPage = () => {
                           </>
                         )}
 
-                        <div className="px-4 [&_label]:text-foreground/70 [&_label]:text-xs">
+                        <div key={fieldSizeRevision} className="px-4 [&_label]:text-foreground/70 [&_label]:text-xs">
                           <h3 className="font-semibold text-sm">
                             {_(FieldSettingsTypeTranslations[selectedField.type])}
                           </h3>

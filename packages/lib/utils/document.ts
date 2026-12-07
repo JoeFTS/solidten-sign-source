@@ -1,6 +1,7 @@
 import type { DocumentMeta, Envelope, OrganisationGlobalSettings, Recipient, Team, User } from '@prisma/client';
 import { DocumentDistributionMethod, DocumentStatus } from '@prisma/client';
 
+import { isStReplyToSenderEnabled } from '../constants/st-email-defaults';
 import { DEFAULT_DOCUMENT_TIME_ZONE } from '../constants/time-zones';
 import { resolveSigningOrder } from '../server-only/signature-level/resolve-signing-order';
 import type { TDocumentLite, TDocumentMany } from '../types/document';
@@ -8,6 +9,7 @@ import { DEFAULT_DOCUMENT_EMAIL_SETTINGS } from '../types/document-email';
 import { SignatureLevel } from '../types/signature-level';
 import { mapSecondaryIdToDocumentId } from './envelope';
 import { mapRecipientToLegacyRecipient } from './recipients';
+import { resolveStInitialReplyTo } from './st-email-reply-to';
 
 export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | DocumentStatus) => {
   const status = typeof document === 'string' ? document : document.status;
@@ -62,7 +64,11 @@ export const extractDerivedDocumentMeta = (
 
     // Email settings.
     emailId: meta.emailId ?? settings.emailId,
-    emailReplyTo: meta.emailReplyTo ?? settings.emailReplyTo,
+    emailReplyTo: resolveStInitialReplyTo({
+      isReplyToSenderEnabled: isStReplyToSenderEnabled(),
+      givenReplyTo: meta.emailReplyTo,
+      settingReplyTo: settings.emailReplyTo,
+    }),
     emailSettings: meta.emailSettings || settings.emailDocumentSettings || DEFAULT_DOCUMENT_EMAIL_SETTINGS,
 
     // Envelope expiration.

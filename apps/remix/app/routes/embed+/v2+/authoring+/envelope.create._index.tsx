@@ -1,6 +1,7 @@
 import { EnvelopeEditorProvider } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import type { SupportedLanguageCodes } from '@documenso/lib/constants/i18n';
 import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
+import { withoutStCopiedReplyTo } from '@documenso/lib/server-only/email/st-envelope-sender';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
 import { ZDefaultRecipientsSchema } from '@documenso/lib/types/default-recipients';
@@ -53,10 +54,12 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
     throw new Response('Invalid token', { status: 404 });
   }
 
-  const teamSettings = await getTeamSettings({
-    userId: result.userId,
-    teamId: result.teamId,
-  });
+  const teamSettings = withoutStCopiedReplyTo(
+    await getTeamSettings({
+      userId: result.userId,
+      teamId: result.teamId,
+    }),
+  );
 
   const organisationEmails = await prisma.organisationEmail.findMany({
     where: {
