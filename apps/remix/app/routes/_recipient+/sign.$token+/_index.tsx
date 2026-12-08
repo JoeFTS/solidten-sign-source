@@ -53,8 +53,8 @@ import { DocumentSigningSenderDisabledPage } from '~/components/general/document
 import { EnvelopeSigningProvider } from '~/components/general/document-signing/envelope-signing-provider';
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { useCspNonce } from '~/utils/nonce';
+import { redirectIfRecipientLinkClosed } from '~/utils/recipient-link-gate.server';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
-
 import type { Route } from './+types/_index';
 
 const handleV1Loader = async ({ params, request }: Route.LoaderArgs) => {
@@ -346,6 +346,9 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
   if (!token) {
     throw new Response('Not Found', { status: 404 });
   }
+
+  // Solid Ten Sign: deleted, expired or confidential (code needed) goes to /sign/<token>/access.
+  await redirectIfRecipientLinkClosed({ request: loaderArgs.request, token });
 
   // Not efficient but works for now until we remove v1.
   const foundRecipient = await prisma.recipient.findFirst({

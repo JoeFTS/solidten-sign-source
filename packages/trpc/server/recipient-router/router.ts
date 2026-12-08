@@ -12,6 +12,7 @@ import { getRecipientById } from '@documenso/lib/server-only/recipient/get-recip
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { setTemplateRecipients } from '@documenso/lib/server-only/recipient/set-template-recipients';
 import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/update-envelope-recipients';
+import { appendConfidentialSigningGrant } from '@documenso/lib/server-only/st-confidential-access/signing-grant';
 import { assertSenderNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { unsafeBuildEnvelopeIdQuery } from '@documenso/lib/utils/envelope';
@@ -664,6 +665,16 @@ export const recipientRouter = router({
         // Solid Ten Sign (RT2-L3): the in-person turn ends in this request, not on the next page load.
         if (inPersonHost) {
           await endInPersonTurnAfterSignerAction({ sessionId: inPersonHost.sessionId });
+        }
+
+        // Solid Ten Sign: a confidential signed copy opens in the signer's own browser without the
+        // code for 30 minutes. Not on a host's device: that browser is not the signer's.
+        if (!inPersonHost) {
+          await appendConfidentialSigningGrant({
+            token,
+            requestMetadata: ctx.metadata.requestMetadata,
+            resHeaders: ctx.resHeaders,
+          });
         }
 
         return { status: 'SIGNED' as const };

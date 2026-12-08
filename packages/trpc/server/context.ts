@@ -88,4 +88,6 @@ export type TrpcContext = (
    * and keep it here for the in-person routes.
    */
   inPersonLock?: { session: Session; user: SessionUser } | null;
+  /** Solid Ten Sign: headers added to the app's own tRPC response (set by hono-trpc-remix.ts). */
+  resHeaders?: Headers;
 };

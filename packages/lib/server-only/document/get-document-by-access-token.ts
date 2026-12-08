@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType } from '@prisma/client';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { readLinkOnly } from '../../utils/st-link-only';
 
 export type GetDocumentByAccessTokenOptions = {
   token: string;
@@ -53,10 +54,12 @@ export const getDocumentByAccessToken = async ({ token }: GetDocumentByAccessTok
           recipients: true,
         },
       },
+      documentMeta: { select: { emailSettings: true } },
     },
   });
 
-  if (!result) {
+  // Solid Ten Sign: the certificate QR code never opens a confidential document.
+  if (!result || readLinkOnly(result.documentMeta?.emailSettings) === true) {
     return null;
   }
 

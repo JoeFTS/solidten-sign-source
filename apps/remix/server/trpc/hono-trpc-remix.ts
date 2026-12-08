@@ -17,6 +17,9 @@ export const reactRouterTrpcServer = trpcServer({
   endpoint: formatPath('/api/trpc'),
   // Solid Ten Sign (AUD-15): one request cannot carry an unbounded number of calls.
   maxBatchSize: TRPC_MAX_BATCH_SIZE,
-  createContext: async (_, c) => createTrpcContext({ c, requestSource: 'app' }),
+  createContext: async ({ resHeaders }, c) => ({
+    ...(await createTrpcContext({ c, requestSource: 'app' })),
+    resHeaders,
+  }),
   onError: (opts) => handleTrpcRouterError(opts, 'trpc'),
 });

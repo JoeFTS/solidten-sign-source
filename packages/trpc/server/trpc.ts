@@ -16,6 +16,7 @@ import {
   swapInPersonTurnTokensIn,
 } from '@documenso/lib/server-only/in-person/in-person-turn-token';
 import { getApiTokenByToken } from '@documenso/lib/server-only/public-api/get-api-token-by-token';
+import { assertRecipientLinkOpen } from '@documenso/lib/server-only/st-confidential-access/recipient-link-state';
 import { assertUserNotDisabled } from '@documenso/lib/server-only/user/assert-user-not-disabled';
 import type { TrpcApiLog } from '@documenso/lib/types/api-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
@@ -524,6 +525,14 @@ const recipientTokenAccessMiddleware = t.middleware(async ({ ctx, next, path, ge
     await assertRecipientTokenAccess({
       token,
       userId: accessUserId,
+    });
+
+    // Solid Ten Sign: a deleted document, or a confidential completed copy without the emailed code.
+    await assertRecipientLinkOpen({
+      token,
+      userId: accessUserId,
+      cookieHeader: ctx.req.headers.get('cookie'),
+      isStatusOnly: path === 'envelope.signingStatus',
     });
   }
 

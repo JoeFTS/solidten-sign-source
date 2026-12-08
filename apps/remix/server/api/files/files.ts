@@ -32,6 +32,7 @@ import getDataContentImageByTokenRoute from './routes/get-data-content-image-by-
 import getEnvelopeItemPdfRoute from './routes/get-envelope-item-pdf';
 import getEnvelopeItemPdfByTokenRoute from './routes/get-envelope-item-pdf-by-token';
 import getFieldFileRoute from './routes/get-field-file';
+import stConfidentialAccessRoute from './routes/st-confidential-access';
 import { canTokenAccessDocument } from './token-document-access';
 
 export const filesRoute = new Hono<HonoEnv>()
@@ -401,3 +402,5 @@ filesRoute.route('/', getEnvelopeItemPdfByTokenRoute);
 filesRoute.route('/', getDataContentImageRoute);
 filesRoute.route('/', getDataContentImageByTokenRoute);
 filesRoute.route('/', getFieldFileRoute);
+// Solid Ten Sign: the emailed code for the signed copy of a confidential document.
+filesRoute.route('/', stConfidentialAccessRoute);

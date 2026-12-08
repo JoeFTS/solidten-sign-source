@@ -177,7 +177,9 @@ export const EnvelopeDeleteDialog = ({
                       <Trans>The document will be hidden from your account</Trans>
                     </li>
                     <li>
-                      <Trans>Recipients will still retain their copy of the document</Trans>
+                      <Trans>
+                        Recipients' links to the document stop working; copies they already have are not affected
+                      </Trans>
                     </li>
                   </ul>
                 </AlertDescription>

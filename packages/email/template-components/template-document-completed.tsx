@@ -9,8 +9,10 @@ export interface TemplateDocumentCompletedProps {
   documentName: string;
   assetBaseUrl: string;
   customBody?: string;
-  /** Solid Ten: false when the signed document was too large to attach; the button is the way to get it. */
+  /** Solid Ten: false when the signed document is not attached (too large, or confidential); the button is the way to get it. */
   isDocumentAttached?: boolean;
+  /** Solid Ten: the sender marked the document confidential, so it is never attached, whatever its size. */
+  isLinkOnly?: boolean;
 }
 
 export const TemplateDocumentCompleted = ({
@@ -19,6 +21,7 @@ export const TemplateDocumentCompleted = ({
   assetBaseUrl,
   customBody,
   isDocumentAttached = true,
+  isLinkOnly = false,
 }: TemplateDocumentCompletedProps) => {
   return (
     <>
@@ -45,6 +48,10 @@ export const TemplateDocumentCompleted = ({
         <Text className="my-1 text-center text-base text-muted-foreground">
           {isDocumentAttached ? (
             <Trans>Continue by downloading the document.</Trans>
+          ) : isLinkOnly ? (
+            <Trans>
+              This document is confidential, so it is not attached to this email. Use the button below to download it.
+            </Trans>
           ) : (
             <Trans>
               The signed document is too large to attach to this email. Use the button below to download it.

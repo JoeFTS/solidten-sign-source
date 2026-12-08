@@ -11,6 +11,7 @@ import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getTranslations } from '../../utils/i18n';
 import { getInPersonHostFromAuditLog } from '../../utils/in-person-audit';
 import { formatPublicFormAuthLevel } from '../../utils/public-form-certificate';
+import { readLinkOnly } from '../../utils/st-link-only';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getCertificateAttachedFiles } from '../field-file/field-file-access';
 import { getOrganisationClaimByTeamId } from '../organisation/get-organisation-claims';
@@ -152,7 +153,8 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
     }),
     envelopeOwner,
     envelopeId: envelope.id,
-    qrToken: envelope.qrToken,
+    // Solid Ten Sign: no QR code (a public share link) on a confidential document's certificate.
+    qrToken: readLinkOnly(envelope.documentMeta.emailSettings) === true ? null : envelope.qrToken,
     hidePoweredBy: organisationClaim.flags.hidePoweredBy ?? false,
     pageWidth,
     pageHeight,

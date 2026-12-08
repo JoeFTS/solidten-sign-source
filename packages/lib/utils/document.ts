@@ -10,6 +10,7 @@ import { SignatureLevel } from '../types/signature-level';
 import { mapSecondaryIdToDocumentId } from './envelope';
 import { mapRecipientToLegacyRecipient } from './recipients';
 import { resolveStInitialReplyTo } from './st-email-reply-to';
+import { withLinkOnlyFrom } from './st-link-only';
 
 export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | DocumentStatus) => {
   const status = typeof document === 'string' ? document : document.status;
@@ -69,7 +70,10 @@ export const extractDerivedDocumentMeta = (
       givenReplyTo: meta.emailReplyTo,
       settingReplyTo: settings.emailReplyTo,
     }),
-    emailSettings: meta.emailSettings || settings.emailDocumentSettings || DEFAULT_DOCUMENT_EMAIL_SETTINGS,
+    emailSettings:
+      withLinkOnlyFrom(meta.emailSettings, settings.emailDocumentSettings) ||
+      settings.emailDocumentSettings ||
+      DEFAULT_DOCUMENT_EMAIL_SETTINGS,
 
     // Envelope expiration.
     envelopeExpirationPeriod: meta.envelopeExpirationPeriod ?? settings.envelopeExpirationPeriod ?? null,

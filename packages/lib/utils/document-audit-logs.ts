@@ -18,7 +18,9 @@ import {
   DOCUMENT_META_DIFF_TYPE,
   FIELD_DIFF_TYPE,
   RECIPIENT_DIFF_TYPE,
+  ZDocumentAuditLogBaseSchema,
   ZDocumentAuditLogSchema,
+  ZDocumentAuditLogTypeSchema,
 } from '../types/document-audit-logs';
 import { ZRecipientAuthOptionsSchema } from '../types/document-auth';
 import type { TEnvelopeContentMeta } from '../types/envelope-content-meta';
@@ -84,14 +86,28 @@ export const createDocumentAuditLogData = <T extends TDocumentAuditLog['type']>(
 export const parseDocumentAuditLogData = (auditLog: DocumentAuditLog): TDocumentAuditLog => {
   const data = ZDocumentAuditLogSchema.safeParse(auditLog);
 
-  // Handle any required migrations here.
-  if (!data.success) {
-    // Todo: Alert us.
+  if (data.success) {
+    return data.data;
+  }
+
+  // Solid Ten Sign: an entry of a type this build does not know (written by a newer build, before a rollback)
+  // must not fail the whole audit log, its PDF or the seal. It is shown as a plain line instead.
+  // A known type that fails is damaged data, not a newer build: that still stops, loudly.
+  const isKnownType = ZDocumentAuditLogTypeSchema.safeParse(auditLog.type).success;
+  const base = ZDocumentAuditLogBaseSchema.safeParse(auditLog);
+
+  if (isKnownType || !base.success) {
     console.error(data.error);
     throw new Error('Migration required');
   }
 
-  return data.data;
+  console.warn(`Audit log entry ${auditLog.id} of type ${String(auditLog.type)} is not readable by this build`);
+
+  return {
+    ...base.data,
+    type: DOCUMENT_AUDIT_LOG_TYPE.ST_UNRECOGNISED_EVENT,
+    data: { storedType: String(auditLog.type) },
+  };
 };
 
 type PartialRecipient = Pick<Recipient, 'email' | 'name' | 'role' | 'authOptions'>;
@@ -684,7 +700,7 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
           user: msg`An email to ${data.recipientEmail} may have been sent (the send was interrupted and not repeated)`,
         };
       }
-      // Solid Ten: the signed document went as a download link (too large to attach).
+      // Solid Ten: the signed document went as a download link (too large to attach, or confidential).
       if (data.documentDelivery === 'LINK') {
         return {
           anonymous: msg`Email sent with a download link instead of the attached document`,
@@ -1010,6 +1026,52 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
         : data.sharedThread
           ? msg`Comments were turned on for this document, with one thread for all recipients`
           : msg`Comments were turned on for this document, with one thread for each recipient`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CONFIDENTIAL_CODE_SENT }, ({ data }) => {
+      const message = msg`A code to open the confidential document was emailed to ${data.recipientEmail}`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CONFIDENTIAL_CODE_FAILED }, ({ data }) => {
+      const message = msg`A wrong code was entered for ${data.recipientEmail} (${data.failedAttempts} of ${data.maxAttempts})`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CONFIDENTIAL_ACCESS_GRANTED }, ({ data }) => {
+      const message =
+        data.grantedBy === 'SIGNING'
+          ? msg`${data.recipientEmail} can open the signed copy for 30 minutes in the browser they signed in`
+          : msg`${data.recipientEmail} entered the right code to open the confidential document`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CONFIDENTIAL_OPTION_UPDATED }, ({ data }) =>
+      data.isEnabled
+        ? {
+            anonymous: msg`The document was made confidential: the signed copy is sent as a download link only`,
+            you: msg`You made the document confidential: the signed copy is sent as a download link only`,
+            user: msg`${user} made the document confidential: the signed copy is sent as a download link only`,
+          }
+        : {
+            anonymous: msg`The document is no longer confidential`,
+            you: msg`You made the document no longer confidential`,
+            user: msg`${user} made the document no longer confidential`,
+          },
+    )
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.ST_UNRECOGNISED_EVENT }, ({ data }) => {
+      const message = msg`An event this version cannot show (${data.storedType})`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_DOWNLOADED_BY_RECIPIENT }, ({ data }) => {
+      const who = data.recipientName || data.recipientEmail;
+      const message = data.isDownload
+        ? data.version === 'original'
+          ? msg`${who} downloaded the original file ${data.envelopeItemTitle}`
+          : msg`${who} downloaded the signed file ${data.envelopeItemTitle}`
+        : msg`${who} opened ${data.envelopeItemTitle} in the browser`;
 
       return { anonymous: message, you: message, user: message };
     })

@@ -8,7 +8,10 @@ import {
   ZDocumentActionAuthTypesSchema,
   ZRecipientActionAuthTypesSchema,
 } from '@documenso/lib/types/document-auth';
-import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
+import {
+  ZDocumentEmailSettingsLenientRequestSchema,
+  ZDocumentEmailSettingsLinkOnlyChoiceSchema,
+} from '@documenso/lib/types/document-email';
 import { ZEnvelopeAttachmentTypeSchema } from '@documenso/lib/types/envelope-attachment';
 import { ZFieldMetaPrefillFieldsSchema, ZFieldMetaSchema } from '@documenso/lib/types/field-meta';
 import { ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
@@ -172,7 +175,7 @@ export const ZCreateDocumentMutationSchema = z.object({
       uploadSignatureEnabled: z.boolean().optional().default(true),
       drawSignatureEnabled: z.boolean().optional().default(true),
       distributionMethod: z.nativeEnum(DocumentDistributionMethod).optional(),
-      emailSettings: ZDocumentEmailSettingsSchema.optional(),
+      emailSettings: ZDocumentEmailSettingsLenientRequestSchema.optional(),
     })
     .partial()
     .optional()
@@ -249,6 +252,8 @@ export const ZCreateDocumentFromTemplateMutationSchema = z.object({
       signingOrder: z.nativeEnum(DocumentSigningOrder).optional(),
       allowDictateNextSigner: z.boolean().optional(),
       language: z.enum(SUPPORTED_LANGUAGE_CODES).optional(),
+      // Solid Ten Sign: only the link-only choice; the other email settings stay ignored here.
+      emailSettings: ZDocumentEmailSettingsLinkOnlyChoiceSchema.optional(),
     })
     .partial()
     .optional(),
@@ -341,7 +346,7 @@ export const ZGenerateDocumentFromTemplateMutationSchema = z.object({
       typedSignatureEnabled: z.boolean(),
       uploadSignatureEnabled: z.boolean(),
       drawSignatureEnabled: z.boolean(),
-      emailSettings: ZDocumentEmailSettingsSchema,
+      emailSettings: ZDocumentEmailSettingsLenientRequestSchema,
     })
     .partial()
     .optional(),

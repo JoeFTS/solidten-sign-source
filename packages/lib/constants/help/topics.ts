@@ -1036,7 +1036,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       { text: msg`Type the word the dialog asks for.` },
       {
         text: msg`Select "Delete".`,
-        tip: msg`For a completed document, the recipients keep their copy.`,
+        tip: msg`The recipients' links stop working at once. A copy they already downloaded or received by email stays theirs.`,
       },
     ],
     related: ['cancel-a-document', 'retention'],

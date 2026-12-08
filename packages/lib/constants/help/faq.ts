@@ -158,6 +158,13 @@ export const HELP_FAQ: HelpFaqEntry[] = [
     relatedSlug: 'reassign-to-someone-else',
   },
   {
+    id: 'confidential-documents',
+    category: 'security-and-privacy',
+    question: msg`What is a confidential document?`,
+    answer: msg`The sender can mark a document "Confidential: email a download link only". When everyone has signed, the signed copy is not attached to the email. The email has a link instead. When a recipient opens the link, we email them a 6-digit code. The code works once, for 10 minutes. After the right code, the document opens on that browser for 30 minutes. A recipient who has just signed can open it without a code for 30 minutes, in the browser they signed in. The link works for 30 days after the last signed-copy email, or after the sender made the document confidential if that was later (the server can set another number). After that, the recipient asks the sender. On the document page, the badge next to the recipient's name says "Link expired: resend"; the sender points to it and selects "Resend signed copy". The new email starts the days again. If the owner deletes the document, every recipient link stops working.`,
+    relatedSlug: 'resend-signed-copy',
+  },
+  {
     id: 'is-this-email-real',
     category: 'security-and-privacy',
     question: msg`How do I know a signing email is real?`,

@@ -34,8 +34,8 @@ import { EmbedSignDocumentV2ClientPage } from '~/components/embed/embed-document
 import { DocumentSigningAuthProvider } from '~/components/general/document-signing/document-signing-auth-provider';
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
 import { EnvelopeSigningProvider } from '~/components/general/document-signing/envelope-signing-provider';
+import { throwIfEmbedRecipientLinkClosed } from '~/utils/recipient-link-gate.server';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
-
 import { getOptionalLoaderContext } from '../../../../server/utils/get-loader-session';
 import type { Route } from './+types/sign.$token';
 
@@ -389,6 +389,9 @@ export async function loader(loaderArgs: Route.LoaderArgs) {
   if (!token) {
     throw new Response('Not Found', { status: 404 });
   }
+
+  // Solid Ten Sign: a deleted, expired or confidential (code needed) link answers with the reason.
+  await throwIfEmbedRecipientLinkClosed({ request: loaderArgs.request, token });
 
   // Not efficient but works for now until we remove v1.
   const foundRecipient = await prisma.recipient.findFirst({

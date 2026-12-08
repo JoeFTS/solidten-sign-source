@@ -11,6 +11,7 @@ import { createEnvelope } from '@documenso/lib/server-only/envelope/create-envel
 import { duplicateEnvelope } from '@documenso/lib/server-only/envelope/duplicate-envelope';
 import { updateEnvelope } from '@documenso/lib/server-only/envelope/update-envelope';
 import { preparePublicFormSubmission } from '@documenso/lib/server-only/public-form/public-form-submit';
+import { appendConfidentialSigningGrant } from '@documenso/lib/server-only/st-confidential-access/signing-grant';
 import {
   createDocumentFromDirectTemplate,
   ZCreateDocumentFromDirectTemplateResponseSchema,
@@ -660,7 +661,7 @@ export const templateRouter = router({
         requestMetadata: ctx.metadata.requestMetadata,
       });
 
-      return await createDocumentFromDirectTemplate({
+      const result = await createDocumentFromDirectTemplate({
         directRecipientName,
         directRecipientEmail,
         directTemplateToken,
@@ -682,6 +683,15 @@ export const templateRouter = router({
 
         throw error;
       });
+
+      // Solid Ten Sign: the direct signer, like any signer, opens a confidential copy without the code here.
+      await appendConfidentialSigningGrant({
+        token: result.token,
+        requestMetadata: ctx.metadata.requestMetadata,
+        resHeaders: ctx.resHeaders,
+      });
+
+      return result;
     }),
 
   /**

@@ -32,6 +32,10 @@ import { aiRoute } from './api/ai/route';
 import { downloadRoute } from './api/download/download';
 import { filesRoute } from './api/files/files';
 import { fieldFileUploadBodyLimit } from './api/files/routes/get-field-file';
+import {
+  recipientTokenFileGateMiddleware,
+  recipientTokenFileRateLimitMiddleware,
+} from './api/files/st-token-file-gate';
 import { type AppContext, appContext } from './context';
 import { csrfMiddleware } from './csrf-middleware';
 import { appMiddleware } from './middleware';
@@ -153,6 +157,8 @@ app.route('/api/auth', auth);
 
 // Files route.
 app.use('/api/files/upload-pdf', fileRateLimitMiddleware);
+// Solid Ten Sign: rate limit, deleted / confidential / expired checks and the download audit for recipient links.
+app.use('/api/files/token/*', recipientTokenFileRateLimitMiddleware, recipientTokenFileGateMiddleware);
 app.route('/api/files', filesRoute);
 
 // AI route.

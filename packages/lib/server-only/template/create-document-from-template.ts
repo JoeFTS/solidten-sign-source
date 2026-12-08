@@ -55,6 +55,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToTemplateId } from '../../utils/envelope';
 import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { findNumberFieldMetaProblem } from '../../utils/number-field-meta-check';
+import { withLinkOnlyFrom } from '../../utils/st-link-only';
 import { buildTeamWhereQuery } from '../../utils/teams';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { assertCallerMayUseDocumentData } from '../document-data/st-document-data-binding';
@@ -604,7 +605,9 @@ export const createDocumentFromTemplate = async ({
         dateFormat: override?.dateFormat || template.documentMeta?.dateFormat,
         redirectUrl: override?.redirectUrl || template.documentMeta?.redirectUrl,
         distributionMethod: override?.distributionMethod || template.documentMeta?.distributionMethod,
-        emailSettings: override?.emailSettings || template.documentMeta?.emailSettings,
+        emailSettings:
+          withLinkOnlyFrom(override?.emailSettings, template.documentMeta?.emailSettings) ||
+          template.documentMeta?.emailSettings,
         signingOrder: override?.signingOrder || template.documentMeta?.signingOrder,
         language: override?.language || template.documentMeta?.language || settings.documentLanguage,
         typedSignatureEnabled: override?.typedSignatureEnabled ?? template.documentMeta?.typedSignatureEnabled,

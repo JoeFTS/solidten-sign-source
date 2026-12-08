@@ -33,6 +33,7 @@ import { deleteEnvelopeRecipient } from '@documenso/lib/server-only/recipient/de
 import { getRecipientsForDocument } from '@documenso/lib/server-only/recipient/get-recipients-for-document';
 import { setDocumentRecipients } from '@documenso/lib/server-only/recipient/set-document-recipients';
 import { updateEnvelopeRecipients } from '@documenso/lib/server-only/recipient/update-envelope-recipients';
+import { setLinkOnlyChoice } from '@documenso/lib/server-only/st-confidential-access/set-link-only-choice';
 import { createDocumentFromTemplate } from '@documenso/lib/server-only/template/create-document-from-template';
 import { deleteTemplate } from '@documenso/lib/server-only/template/delete-template';
 import { findTemplates } from '@documenso/lib/server-only/template/find-templates';
@@ -845,6 +846,8 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
     // Solid Ten Sign (O-F2): the one action-auth check, for the authOptions this route writes.
     await assertV1AuthOptionsAllowed(team.id, body.authOptions);
 
+    const { emailSettings: linkOnlyChoice, ...metaOverride } = body.meta ?? {};
+
     const createdEnvelope = await createDocumentFromTemplate({
       id: {
         type: 'templateId',
@@ -855,12 +858,17 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       teamId: team.id,
       recipients: mappedRecipients,
       override: {
-        ...body.meta,
+        ...metaOverride,
         title: body.title,
       },
       attachments: body.attachments,
       formValues: body.formValues,
       requestMetadata: metadata,
+    });
+
+    await setLinkOnlyChoice({
+      envelopeId: createdEnvelope.id,
+      completedCopyLinkOnly: linkOnlyChoice?.completedCopyLinkOnly,
     });
 
     const envelopeItems = await prisma.envelopeItem.findMany({

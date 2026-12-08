@@ -9,6 +9,7 @@ import {
   TEAM_MEMBER_ROLE_PERMISSIONS_MAP,
 } from '../constants/teams';
 import type { TEAM_MEMBER_ROLE_MAP } from '../constants/teams-translations';
+import { withLinkOnlyFrom } from './st-link-only';
 
 /**
  * Workaround for E2E tests to not import `msg`.
@@ -245,6 +246,13 @@ export const extractDerivedTeamSettings = (
       derivedSettings[key] = teamValue;
     }
   }
+
+  // Solid Ten Sign: a team's own email settings that never chose about confidential documents
+  // take the organisation's choice, so turning it on for the organisation is not lost on teams.
+  derivedSettings.emailDocumentSettings = withLinkOnlyFrom(
+    derivedSettings.emailDocumentSettings,
+    organisationSettings.emailDocumentSettings,
+  );
 
   return derivedSettings;
 };

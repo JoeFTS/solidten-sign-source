@@ -1,5 +1,6 @@
 import { router } from '../trpc';
 import { findScheduledSendsRoute } from './find-scheduled-sends';
+import { getConfidentialLinkStatusRoute } from './get-confidential-link-status';
 import { getDeliveryFailureRoute } from './get-delivery-failure';
 import { getSignerReassignOptionsRoute } from './get-signer-reassign-options';
 import { getSigningLinkStatusRoute } from './get-signing-link-status';
@@ -27,4 +28,5 @@ export const lifecycleRouter = router({
   previewRetention: previewRetentionRoute,
   resendSignedCopy: resendSignedCopyRoute,
   getDeliveryFailure: getDeliveryFailureRoute,
+  getConfidentialLinkStatus: getConfidentialLinkStatusRoute,
 });

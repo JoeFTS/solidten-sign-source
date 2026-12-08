@@ -5,6 +5,7 @@ import { DocumentStatus, DocumentVisibility, EnvelopeType, TeamMemberRole } from
 import { match } from 'ts-pattern';
 
 import { mapSecondaryIdToDocumentId } from '../../utils/envelope';
+import { findConfidentialCompletedEnvelopeIds } from '../st-confidential-access/recipient-listing-filter';
 import { getUserTeamGroups } from '../team/get-user-team-groups';
 
 export type SearchDocumentsWithKeywordOptions = {
@@ -52,6 +53,7 @@ export const searchDocumentsWithKeyword = async ({ query, userId, limit = 20 }: 
       recipients: { some: { email: user.email } },
       title: { contains: query, mode: 'insensitive' },
       deletedAt: null,
+      id: { notIn: await findConfidentialCompletedEnvelopeIds(user.email) },
     },
   ];
 

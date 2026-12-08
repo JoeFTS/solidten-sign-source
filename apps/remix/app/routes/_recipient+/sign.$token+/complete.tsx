@@ -34,7 +34,7 @@ import { ClaimAccount } from '~/components/general/claim-account';
 import { DocumentSigningAuthPageView } from '~/components/general/document-signing/document-signing-auth-page';
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { useCspNonce } from '~/utils/nonce';
-
+import { redirectIfRecipientLinkClosed } from '~/utils/recipient-link-gate.server';
 import type { Route } from './+types/complete';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
@@ -45,6 +45,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (!token) {
     throw new Response('Not Found', { status: 404 });
   }
+
+  // Solid Ten Sign: deleted, expired or confidential (code needed) goes to /sign/<token>/access.
+  await redirectIfRecipientLinkClosed({ request: request, token });
 
   const document = await getDocumentAndSenderByToken({
     token,

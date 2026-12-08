@@ -1784,3 +1784,18 @@ model RetiredSigningToken {
 
   @@index([envelopeId])
 }
+
+/// Solid Ten Sign: the emailed code a recipient enters to open the completed copy of a
+/// confidential document (completedCopyLinkOnly). One row per recipient: a new code replaces
+/// the old one. Only an HMAC of the code is kept. No relation, so the upstream Recipient model
+/// stays untouched; a row whose recipient is gone is never read and expires in minutes.
+model ConfidentialAccessCode {
+  recipientId    Int      @id
+  envelopeId     String
+  codeHash       String
+  failedAttempts Int      @default(0)
+  sentAt         DateTime @default(now())
+  expiresAt      DateTime
+
+  @@index([envelopeId])
+}

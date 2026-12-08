@@ -2,6 +2,7 @@ import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-
 import type { TEnvelope } from '@documenso/lib/types/envelope';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { formatSigningLink, isRecipientExpired } from '@documenso/lib/utils/recipients';
+import { readLinkOnly } from '@documenso/lib/utils/st-link-only';
 import { CopyTextButton } from '@documenso/ui/components/common/copy-text-button';
 import { SignatureIcon } from '@documenso/ui/icons/signature';
 import { AvatarWithText } from '@documenso/ui/primitives/avatar';
@@ -33,6 +34,7 @@ import { match } from 'ts-pattern';
 
 import { RecipientReassignDialog } from '~/components/general/recipient-reassign/recipient-reassign-dialog';
 
+import { RecipientConfidentialLinkBadge } from './recipient-confidential-link-badge';
 import { RecipientCopyNotDeliveredBadge } from './recipient-copy-not-delivered-badge';
 import { RecipientDeliveryFailedBadge } from './recipient-delivery-failed-badge';
 
@@ -202,6 +204,13 @@ export const DocumentPageViewRecipients = ({ envelope, documentRootPath }: Docum
                 recipient.deliveryFailedAt &&
                 new Date(recipient.deliveryFailedAt) > new Date(envelope.completedAt) && (
                   <RecipientCopyNotDeliveredBadge envelopeId={envelope.id} recipientId={recipient.id} />
+                )}
+
+              {/* Solid Ten Sign: a confidential copy is opened with an emailed code; a resend renews the link. */}
+              {envelope.status === DocumentStatus.COMPLETED &&
+                readLinkOnly(envelope.documentMeta?.emailSettings) === true &&
+                !recipient.deliveryFailedAt && (
+                  <RecipientConfidentialLinkBadge envelopeId={envelope.id} recipientId={recipient.id} />
                 )}
 
               {envelope.status !== DocumentStatus.DRAFT && recipient.signingStatus === SigningStatus.REJECTED && (

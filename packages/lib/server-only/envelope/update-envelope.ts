@@ -13,11 +13,13 @@ import type { TDocumentAccessAuthTypes, TDocumentActionAuthTypes } from '../../t
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import { createDocumentAuthOptions, extractDocumentAuthMethods } from '../../utils/document-auth';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { withLinkOnlyFrom } from '../../utils/st-link-only';
 import { buildTeamWhereQuery, canAccessTeamDocument } from '../../utils/teams';
 import { assertActionAuthAllowed } from '../auth/assert-action-auth-allowed';
 import { recomputeNextReminderForEnvelope } from '../recipient/update-recipient-next-reminder';
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
 import { assertCompatibleSigningOrder } from '../signature-level/assert-compatible-signing-order';
+import { buildLinkOnlyChangeAuditLog } from '../st-confidential-access/link-only-change-audit';
 import { triggerWebhook } from '../webhooks/trigger/trigger-webhook';
 import { assertEnvelopeMutable } from './assert-envelope-mutable';
 import { getEnvelopeWhereInput } from './get-envelope-by-id';
@@ -317,6 +319,19 @@ export const updateEnvelope = async ({
   //   return envelope;
   // }
 
+  const nextEmailSettings = withLinkOnlyFrom(meta?.emailSettings, envelope.documentMeta?.emailSettings) || undefined;
+
+  const linkOnlyAuditLog = buildLinkOnlyChangeAuditLog({
+    envelope,
+    storedEmailSettings: envelope.documentMeta?.emailSettings,
+    nextEmailSettings,
+    metadata: requestMetadata,
+  });
+
+  if (linkOnlyAuditLog) {
+    auditLogs.push(linkOnlyAuditLog);
+  }
+
   const updatedEnvelope = await prisma.$transaction(async (tx) => {
     await assertEnvelopeMutable(envelope, tx);
 
@@ -337,7 +352,7 @@ export const updateEnvelope = async ({
         documentMeta: {
           update: {
             ...meta,
-            emailSettings: meta?.emailSettings || undefined,
+            emailSettings: nextEmailSettings,
           },
         },
       },

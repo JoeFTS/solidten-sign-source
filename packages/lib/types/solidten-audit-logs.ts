@@ -31,6 +31,12 @@ export const SOLIDTEN_AUDIT_LOG_TYPES = [
   'DOCUMENT_SEAL_FAILED',
   'DIRECT_LINK_SUBMISSION_REFUSED',
   'RECIPIENT_DEADLINE_RENEWED',
+  'DOCUMENT_CONFIDENTIAL_CODE_SENT',
+  'DOCUMENT_CONFIDENTIAL_CODE_FAILED',
+  'DOCUMENT_CONFIDENTIAL_ACCESS_GRANTED',
+  'DOCUMENT_DOWNLOADED_BY_RECIPIENT',
+  'DOCUMENT_CONFIDENTIAL_OPTION_UPDATED',
+  'ST_UNRECOGNISED_EVENT',
 ] as const;
 
 /**
@@ -391,6 +397,86 @@ export const ZDocumentAuditLogEventRecipientDeadlineRenewedSchema = z.object({
   }),
 });
 
+const ZConfidentialRecipientDataSchema = z.object({
+  recipientId: z.number(),
+  recipientName: z.string(),
+  recipientEmail: z.string(),
+});
+
+/**
+ * Event: a recipient asked for the code that opens the signed copy of a confidential document,
+ * and it was emailed to the recipient's own address.
+ */
+export const ZDocumentAuditLogEventDocumentConfidentialCodeSentSchema = z.object({
+  type: z.literal('DOCUMENT_CONFIDENTIAL_CODE_SENT'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    expiresAt: z.string(),
+  }),
+});
+
+/**
+ * Event: a wrong code was entered. `failedAttempts` counts the wrong tries for this code; at
+ * `maxAttempts` the code stops working and a new one is needed.
+ */
+export const ZDocumentAuditLogEventDocumentConfidentialCodeFailedSchema = z.object({
+  type: z.literal('DOCUMENT_CONFIDENTIAL_CODE_FAILED'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    failedAttempts: z.number(),
+    maxAttempts: z.number(),
+  }),
+});
+
+/**
+ * Event: that browser may open the signed copy until `accessUntil`. `grantedBy` is CODE (the right
+ * code was entered; entries written before this key existed are codes) or SIGNING (the recipient
+ * just completed their part in that browser).
+ */
+export const ZDocumentAuditLogEventDocumentConfidentialAccessGrantedSchema = z.object({
+  type: z.literal('DOCUMENT_CONFIDENTIAL_ACCESS_GRANTED'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    accessUntil: z.string(),
+    grantedBy: z.enum(['CODE', 'SIGNING']).optional(),
+  }),
+});
+
+/**
+ * Event: the document's file was fetched with a recipient link. Fetches of the same file by the
+ * same recipient within a minute are one entry (a PDF viewer asks several times).
+ */
+export const ZDocumentAuditLogEventDocumentDownloadedByRecipientSchema = z.object({
+  type: z.literal('DOCUMENT_DOWNLOADED_BY_RECIPIENT'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    envelopeItemId: z.string(),
+    envelopeItemTitle: z.string(),
+    version: z.enum(['original', 'signed']),
+    /** True for the download button; false when the page's viewer showed it. */
+    isDownload: z.boolean(),
+  }),
+});
+
+/**
+ * Event: the document's "Confidential: email a download link only" option was turned on or off.
+ * Turning it on starts the recipients' link days again (recipient-link-state.ts).
+ */
+export const ZDocumentAuditLogEventDocumentConfidentialOptionUpdatedSchema = z.object({
+  type: z.literal('DOCUMENT_CONFIDENTIAL_OPTION_UPDATED'),
+  data: z.object({
+    isEnabled: z.boolean(),
+    documentStatus: z.string(),
+  }),
+});
+
+/**
+ * Never stored. A stored entry this build cannot read (a type added by a newer build, or a changed
+ * shape) is shown as this instead of failing the whole audit log, so a rollback stays safe.
+ */
+export const ZDocumentAuditLogEventUnrecognisedSchema = z.object({
+  type: z.literal('ST_UNRECOGNISED_EVENT'),
+  data: z.object({
+    storedType: z.string(),
+  }),
+});
+
 export const ZSolidTenDocumentAuditLogEventSchemas = [
   ZDocumentAuditLogEventDocumentSendScheduledSchema,
   ZDocumentAuditLogEventDocumentSendUnscheduledSchema,
@@ -414,4 +500,10 @@ export const ZSolidTenDocumentAuditLogEventSchemas = [
   ZDocumentAuditLogEventDocumentSealFailedSchema,
   ZDocumentAuditLogEventDirectLinkSubmissionRefusedSchema,
   ZDocumentAuditLogEventRecipientDeadlineRenewedSchema,
+  ZDocumentAuditLogEventDocumentConfidentialCodeSentSchema,
+  ZDocumentAuditLogEventDocumentConfidentialCodeFailedSchema,
+  ZDocumentAuditLogEventDocumentConfidentialAccessGrantedSchema,
+  ZDocumentAuditLogEventDocumentDownloadedByRecipientSchema,
+  ZDocumentAuditLogEventDocumentConfidentialOptionUpdatedSchema,
+  ZDocumentAuditLogEventUnrecognisedSchema,
 ] as const;

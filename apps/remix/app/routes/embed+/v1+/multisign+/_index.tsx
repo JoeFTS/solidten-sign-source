@@ -21,8 +21,8 @@ import { DocumentSigningAuthProvider } from '~/components/general/document-signi
 import { DocumentSigningProvider } from '~/components/general/document-signing/document-signing-provider';
 import { DocumentSigningRecipientProvider } from '~/components/general/document-signing/document-signing-recipient-provider';
 import { injectCss } from '~/utils/css-vars';
+import { isRecipientLinkClosed } from '~/utils/recipient-link-gate.server';
 import { superLoaderJson, useSuperLoaderData } from '~/utils/super-json-loader';
-
 import { MultiSignDocumentList } from '../../../../components/embed/multisign/multi-sign-document-list';
 import { MultiSignDocumentSigningView } from '../../../../components/embed/multisign/multi-sign-document-signing-view';
 import type { Route } from './+types/_index';
@@ -32,7 +32,10 @@ export async function loader({ request }: Route.LoaderArgs) {
 
   const url = new URL(request.url);
 
-  const tokens = url.searchParams.getAll('token');
+  // Solid Ten Sign: documents whose link is deleted, expired or needs the emailed code are left out.
+  const requestedTokens = url.searchParams.getAll('token');
+  const closed = await Promise.all(requestedTokens.map(async (token) => isRecipientLinkClosed({ request, token })));
+  const tokens = requestedTokens.filter((_, index) => !closed[index]);
 
   const envelopes = await Promise.all(
     tokens.map(async (token) => {

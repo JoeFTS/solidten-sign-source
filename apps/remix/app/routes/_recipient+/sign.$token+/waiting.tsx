@@ -13,7 +13,7 @@ import { Link, redirect } from 'react-router';
 
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { useCspNonce } from '~/utils/nonce';
-
+import { redirectIfRecipientLinkClosed } from '~/utils/recipient-link-gate.server';
 import type { Route } from './+types/waiting';
 
 export async function loader({ params, request }: Route.LoaderArgs) {
@@ -24,6 +24,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   if (!token) {
     throw new Response('Not Found', { status: 404 });
   }
+
+  // Solid Ten Sign: deleted, expired or confidential (code needed) goes to /sign/<token>/access.
+  await redirectIfRecipientLinkClosed({ request: request, token });
 
   const [document, recipient] = await Promise.all([
     getDocumentAndSenderByToken({ token }).catch(() => null),

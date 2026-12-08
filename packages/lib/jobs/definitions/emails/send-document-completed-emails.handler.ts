@@ -7,7 +7,10 @@ import { createElement } from 'react';
 import { getI18nInstance } from '../../../client-only/providers/i18n-server';
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../../constants/app';
 import {
-  getDocumentDeliveryForBytes,
+  isCompletedCopyLinkOnly,
+  planCompletedCopyDelivery,
+} from '../../../server-only/email/completed-copy-link-only';
+import {
   sendWithDocumentDeliveryFallback,
   type TDocumentDelivery,
 } from '../../../server-only/email/document-email-attachments';
@@ -104,10 +107,16 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
     : {};
 
   // Solid Ten: decide from the stored size before loading anything, so a large document (also
-  // in a job queued before this change) never sits in memory to be attached (LD2-B).
-  const plannedDelivery = getDocumentDeliveryForBytes(
-    await getStoredDocumentBytes(envelope.envelopeItems.map((envelopeItem) => envelopeItem.documentData.id)),
-  );
+  // in a job queued before this change) never sits in memory to be attached (LD2-B). A
+  // confidential document is never attached, whatever its size.
+  const isLinkOnly = isCompletedCopyLinkOnly(envelope.documentMeta);
+
+  const plannedDelivery = planCompletedCopyDelivery({
+    isLinkOnly,
+    totalBytes: isLinkOnly
+      ? null
+      : await getStoredDocumentBytes(envelope.envelopeItems.map((envelopeItem) => envelopeItem.documentData.id)),
+  });
 
   let loadedAttachments: Array<{ filename: string; content: Buffer; contentType: string }> | null = null;
 
@@ -173,6 +182,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
         assetBaseUrl,
         downloadLink: documentOwnerDownloadLink,
         isDocumentAttached: delivery === 'ATTACHMENT',
+        isLinkOnly,
       });
 
       return await Promise.all([
@@ -310,6 +320,7 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
               : undefined,
           reportUrl,
           isDocumentAttached: delivery === 'ATTACHMENT',
+          isLinkOnly,
         });
 
         return await Promise.all([

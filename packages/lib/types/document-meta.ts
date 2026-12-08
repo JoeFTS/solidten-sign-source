@@ -10,7 +10,7 @@ import { DocumentDistributionMethod, DocumentSigningOrder } from '@prisma/client
 import { z } from 'zod';
 
 import { ZSigningChannelSchema } from '../utils/sms/channels';
-import { ZDocumentEmailSettingsSchema } from './document-email';
+import { ZDocumentEmailSettingsRequestSchema } from './document-email';
 
 /**
  * The full document response schema.
@@ -136,7 +136,7 @@ export const ZDocumentMetaCreateSchema = z.object({
   drawSignatureEnabled: ZDocumentMetaDrawSignatureEnabledSchema.optional(),
   emailId: z.string().nullish(),
   emailReplyTo: zEmail().nullish(),
-  emailSettings: ZDocumentEmailSettingsSchema.nullish(),
+  emailSettings: ZDocumentEmailSettingsRequestSchema.nullish(),
   envelopeExpirationPeriod: ZEnvelopeExpirationPeriod.nullish(),
   reminderSettings: ZEnvelopeReminderSettings.nullish(),
   signingChannel: ZDocumentMetaSigningChannelSchema.nullish(),

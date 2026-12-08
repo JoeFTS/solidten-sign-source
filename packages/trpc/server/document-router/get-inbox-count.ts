@@ -1,3 +1,4 @@
+import { findConfidentialCompletedEnvelopeIds } from '@documenso/lib/server-only/st-confidential-access/recipient-listing-filter';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, EnvelopeType, RecipientRole } from '@prisma/client';
 
@@ -25,6 +26,7 @@ export const getInboxCountRoute = authenticatedProcedure
             notIn: [DocumentStatus.DRAFT, DocumentStatus.REJECTED],
           },
           deletedAt: null,
+          id: { notIn: await findConfidentialCompletedEnvelopeIds(userEmail) },
         },
       },
     });

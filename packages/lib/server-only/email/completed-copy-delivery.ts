@@ -4,14 +4,15 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
 import { canSendMailToRecipient } from '../../utils/recipient-mail';
 import { getInPersonCompletionEmailRecipientIds } from '../in-person/in-person-completion-email';
-import { getDocumentDeliveryForBytes, type TDocumentDelivery } from './document-email-attachments';
+import { isCompletedCopyLinkOnly, planCompletedCopyDelivery } from './completed-copy-link-only';
+import type { TDocumentDelivery } from './document-email-attachments';
 import { getEmailContext } from './get-email-context';
 import { getStoredDocumentBytes } from './stored-document-size';
 
 /**
  * Solid Ten Sign (RT3-L3): how this recipient's signed copy was, or will be, emailed: as an
  * attachment or as a download link. The completion email's own audit entry decides once it
- * was sent; before that, the same size rule the email uses.
+ * was sent; before that, the same rule the email uses (confidential, else size).
  */
 export const getCompletedCopyDelivery = async ({
   envelopeId,
@@ -39,9 +40,19 @@ export const getCompletedCopyDelivery = async ({
     return recorded;
   }
 
-  const items = await prisma.envelopeItem.findMany({ where: { envelopeId }, select: { documentDataId: true } });
+  const envelope = await prisma.envelope.findUnique({
+    where: { id: envelopeId },
+    select: { documentMeta: true, envelopeItems: { select: { documentDataId: true } } },
+  });
 
-  return getDocumentDeliveryForBytes(await getStoredDocumentBytes(items.map((item) => item.documentDataId)));
+  const isLinkOnly = isCompletedCopyLinkOnly(envelope?.documentMeta);
+
+  return planCompletedCopyDelivery({
+    isLinkOnly,
+    totalBytes: isLinkOnly
+      ? null
+      : await getStoredDocumentBytes((envelope?.envelopeItems ?? []).map((item) => item.documentDataId)),
+  });
 };
 
 /**

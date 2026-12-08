@@ -1,3 +1,4 @@
+import { findConfidentialCompletedEnvelopeIds } from '@documenso/lib/server-only/st-confidential-access/recipient-listing-filter';
 import type { FindResultResponse } from '@documenso/lib/types/search-params';
 import { mapEnvelopesToDocumentMany } from '@documenso/lib/utils/document';
 import { prisma } from '@documenso/prisma';
@@ -69,6 +70,7 @@ export const findInbox = async ({ userId, page = 1, perPage = 10, query = '', st
       not: DocumentStatus.DRAFT,
     },
     deletedAt: null,
+    id: { notIn: await findConfidentialCompletedEnvelopeIds(user.email) },
     recipients: {
       some: {
         email: user.email,

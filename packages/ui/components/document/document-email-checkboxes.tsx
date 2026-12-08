@@ -6,6 +6,7 @@ import { InfoIcon } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
 import { Checkbox } from '../../primitives/checkbox';
+import { DocumentEmailLinkOnlyCheckbox } from './document-email-link-only-checkbox';
 
 type Value = TDocumentEmailSettings;
 
@@ -368,6 +369,8 @@ export const DocumentEmailCheckboxes = ({ value, onChange, className, hiddenEven
           </label>
         </div>
       )}
+
+      <DocumentEmailLinkOnlyCheckbox value={value} onChange={onChange} />
     </div>
   );
 };

@@ -9,16 +9,28 @@ import { calculateOverflowLayout } from './calculate-overflow-layout';
 import { createFieldHoverInteraction, upsertFieldGroup, upsertFieldRect } from './field-generic-items';
 import type { FieldToRender, RenderFieldElementOptions } from './field-renderer';
 import { calculateFieldPosition } from './field-renderer';
+import { createBrowserScratchCanvas, layoutSignatureImage, type SignaturePlacement } from './solidten-signature-image';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let SkiaImage: any;
+// biome-ignore lint/suspicious/noExplicitAny: loaded only on the server.
+let SkiaCanvas: any;
 
 void (async () => {
   if (typeof window === 'undefined') {
     const mod = await import('@documenso/skia-canvas');
     SkiaImage = mod.Image;
+    SkiaCanvas = mod.Canvas;
   }
 })();
+
+// Solid Ten Sign: gpu off, as for every Konva canvas (server-only/konva/skia-backend.ts).
+const createSkiaScratchCanvas = (width: number, height: number) => {
+  const canvas = new SkiaCanvas(width, height);
+  canvas.gpu = false;
+
+  return canvas;
+};
 
 const getImageDimensions = (img: HTMLImageElement, fieldWidth: number, fieldHeight: number) => {
   let imageWidth = img.width;
@@ -65,10 +77,12 @@ type FieldSignature =
 const SIGNATURE_IMAGE_CACHE_PIXEL_RATIO = 2;
 
 /**
- * Build a Konva.Image for a base64 signature, sized to fit within the given
- * field dimensions. Works in both browser and Node.js (via skia-canvas).
+ * Build a Konva.Image for a base64 signature, laid out by `layoutSignatureImage` (a transparent
+ * signature is drawn larger than the field, on its bottom edge). Works in both browser and Node.js (via skia-canvas).
  */
-const createSignatureImage = (signatureImageAsBase64: string, fieldWidth: number, fieldHeight: number): Konva.Image => {
+const createSignatureImage = (signatureImageAsBase64: string, placement: SignaturePlacement): Konva.Image => {
+  const { fieldWidth, fieldHeight } = placement;
+
   if (typeof window !== 'undefined') {
     const img = new Image();
 
@@ -86,6 +100,9 @@ const createSignatureImage = (signatureImageAsBase64: string, fieldWidth: number
         image: img,
         ...getImageDimensions(img, fieldWidth, fieldHeight),
       });
+
+      // Solid Ten Sign: a transparent signature is drawn larger than the box (solidten-signature-image.ts).
+      layoutSignatureImage(image, signatureImageAsBase64, placement, createBrowserScratchCanvas);
 
       // Cache the image as a high-resolution bitmap so it stays sharp on
       // redraws and zoom changes instead of being re-scaled from the source PNG
@@ -122,11 +139,15 @@ const createSignatureImage = (signatureImageAsBase64: string, fieldWidth: number
     return new Konva.Image({ image: undefined, x: 0, y: 0, width: fieldWidth, height: fieldHeight, listening: false });
   }
 
-  return new Konva.Image({
+  const image = new Konva.Image({
     image: img,
     ...getImageDimensions(img, fieldWidth, fieldHeight),
     listening: false,
   });
+
+  layoutSignatureImage(image, signatureImageAsBase64, placement, createSkiaScratchCanvas);
+
+  return image;
 };
 
 const createFieldSignature = (field: FieldToRender, options: RenderFieldElementOptions): FieldSignature => {
@@ -134,6 +155,7 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
 
   const { fieldX, fieldY, fieldWidth, fieldHeight } = calculateFieldPosition(field, pageWidth, pageHeight);
   const fontSize = field.fieldMeta?.fontSize || DEFAULT_SIGNATURE_TEXT_FONT_SIZE;
+  const placement = { fieldX, fieldY, fieldWidth, fieldHeight, pageWidth, pageHeight };
 
   const fieldText = new Konva.Text({
     id: `${field.renderId}-text`,
@@ -163,7 +185,7 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
 
     if (field.inserted && signature?.signatureImageAsBase64) {
       return {
-        node: createSignatureImage(signature.signatureImageAsBase64, fieldWidth, fieldHeight),
+        node: createSignatureImage(signature.signatureImageAsBase64, placement),
         isImageSignature: true,
         isLabel: false,
       };
@@ -184,7 +206,7 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
 
     if (signature?.signatureImageAsBase64) {
       return {
-        node: createSignatureImage(signature.signatureImageAsBase64, fieldWidth, fieldHeight),
+        node: createSignatureImage(signature.signatureImageAsBase64, placement),
         isImageSignature: true,
         isLabel: false,
       };

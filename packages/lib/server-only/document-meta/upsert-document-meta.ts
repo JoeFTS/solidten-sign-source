@@ -8,10 +8,12 @@ import type { SupportedLanguageCodes } from '../../constants/i18n';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { TDocumentEmailSettings } from '../../types/document-email';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { withLinkOnlyFrom } from '../../utils/st-link-only';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
 import { assertCompatibleSigningOrder } from '../signature-level/assert-compatible-signing-order';
+import { buildLinkOnlyChangeAuditLog } from '../st-confidential-access/link-only-change-audit';
 
 export type CreateDocumentMetaOptions = {
   userId: number;
@@ -127,7 +129,7 @@ export const updateDocumentMeta = async ({
         allowDictateNextSigner,
         emailId,
         emailReplyTo,
-        emailSettings,
+        emailSettings: withLinkOnlyFrom(emailSettings, originalDocumentMeta?.emailSettings),
         distributionMethod,
         typedSignatureEnabled,
         uploadSignatureEnabled,
@@ -137,6 +139,17 @@ export const updateDocumentMeta = async ({
     });
 
     const changes = diffDocumentMetaChanges(originalDocumentMeta ?? {}, upsertedDocumentMeta);
+
+    const linkOnlyAuditLog = buildLinkOnlyChangeAuditLog({
+      envelope,
+      storedEmailSettings: originalDocumentMeta?.emailSettings,
+      nextEmailSettings: upsertedDocumentMeta.emailSettings,
+      metadata: requestMetadata,
+    });
+
+    if (linkOnlyAuditLog) {
+      await tx.documentAuditLog.create({ data: linkOnlyAuditLog });
+    }
 
     // Create audit logs only for document type envelopes.
     if (changes.length > 0 && envelope.type === EnvelopeType.DOCUMENT) {
