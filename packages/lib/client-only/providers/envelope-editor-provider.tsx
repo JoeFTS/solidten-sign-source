@@ -505,6 +505,11 @@ export const EnvelopeEditorProvider = ({
     flush: flushUpdateEnvelope,
     isPending: isEnvelopeMutationPending,
   } = useEnvelopeAutosave(async ({ data, meta }: UpdateEnvelopePayload) => {
+    // Solid Ten Sign: nothing left to save (the merged change was already sent by an earlier loop).
+    if (!data && !meta) {
+      return;
+    }
+
     try {
       const response = !isEmbedded
         ? await updateEnvelopeMutation.mutateAsync({
@@ -514,19 +519,28 @@ export const EnvelopeEditorProvider = ({
           })
         : {};
 
+      // Solid Ten Sign: a partial save (e.g. only the title) must not blank the access rules or the
+      // email settings in the editor's copy; the settings dialog reads that copy and would save it back.
+      const hasAuthUpdate = !!data && ('globalAccessAuth' in data || 'globalActionAuth' in data);
+      const hasEmailSettingsUpdate = !!meta && 'emailSettings' in meta;
+
       setEnvelope((prev) => ({
         ...prev,
         ...data,
-        authOptions: {
-          globalAccessAuth: data?.globalAccessAuth || [],
-          globalActionAuth: data?.globalActionAuth || [],
-        },
+        authOptions: hasAuthUpdate
+          ? {
+              globalAccessAuth: data?.globalAccessAuth || [],
+              globalActionAuth: data?.globalActionAuth || [],
+            }
+          : prev.authOptions,
         ...response,
         documentMeta: {
           ...prev.documentMeta,
           ...meta,
-          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-          emailSettings: (meta?.emailSettings || null) as unknown as TDocumentEmailSettings | null,
+          emailSettings: hasEmailSettingsUpdate
+            ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+              ((meta?.emailSettings || null) as unknown as TDocumentEmailSettings | null)
+            : prev.documentMeta.emailSettings,
         },
       }));
 
@@ -551,8 +565,34 @@ export const EnvelopeEditorProvider = ({
     }
   }, 1000);
 
+  /**
+   * Solid Ten Sign: callers send partial changes (only the title, only the signing order, ...).
+   * The autosave keeps one pending save, so two changes within the debounce used to replace each
+   * other and the first was never stored. Changes are now merged here, and the merged change is
+   * taken when the save is sent, so every change made before the send is in it.
+   */
+  const pendingEnvelopeUpdateRef = useRef<UpdateEnvelopePayload | null>(null);
+
+  const queueEnvelopeUpdate = (envelopeUpdates: UpdateEnvelopePayload) => {
+    const pending = pendingEnvelopeUpdateRef.current;
+
+    pendingEnvelopeUpdateRef.current = pending
+      ? {
+          data: pending.data || envelopeUpdates.data ? { ...pending.data, ...envelopeUpdates.data } : undefined,
+          meta: pending.meta || envelopeUpdates.meta ? { ...pending.meta, ...envelopeUpdates.meta } : undefined,
+        }
+      : envelopeUpdates;
+
+    updateEnvelopeDebounced(() => {
+      const merged = pendingEnvelopeUpdateRef.current;
+      pendingEnvelopeUpdateRef.current = null;
+
+      return merged ?? {};
+    });
+  };
+
   const updateEnvelopeAsync = async (envelopeUpdates: UpdateEnvelopePayload) => {
-    updateEnvelopeDebounced(envelopeUpdates);
+    queueEnvelopeUpdate(envelopeUpdates);
     await flushUpdateEnvelope();
   };
 
@@ -572,7 +612,7 @@ export const EnvelopeEditorProvider = ({
       },
     }));
 
-    updateEnvelopeDebounced(envelopeUpdates);
+    queueEnvelopeUpdate(envelopeUpdates);
   };
 
   const getRecipientColorKey = useCallback(
