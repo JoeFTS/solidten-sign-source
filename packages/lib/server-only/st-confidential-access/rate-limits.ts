@@ -19,8 +19,10 @@ export const confidentialCodeSendRateLimit = createRateLimit({
   window: '1h',
 });
 
-// Over a link's 30 days the hourly limit alone would allow some 18,000 guesses. Ten codes a day
-// (50 guesses) keeps a forwarded link's chance near 0.15% a month; a real recipient needs one or two.
+// Over a link's 60 days the hourly limit alone would allow some 36,000 guesses. Ten codes a day
+// (50 guesses) is 3,000 guesses in 60 days, so a forwarded link's chance stays near 0.3% per link
+// lifetime (under the 0.5% we accept); a real recipient needs one or two codes. A new link from an
+// approved request starts another 60 days, but only with the sender's yes each time.
 export const confidentialCodeDailySendRateLimit = createRateLimit({
   action: 'confidential.code-send-daily',
   max: 10,
@@ -33,4 +35,32 @@ export const confidentialCodeVerifyRateLimit = createRateLimit({
   max: 20,
   globalMax: 100,
   window: '15m',
+});
+
+// "Request a new link": one open request per recipient already stops repeats, so this only caps
+// churn (a request that is answered and expires again). Per link (hash of the token), with a
+// per-IP backstop for one address walking many expired links.
+export const confidentialLinkRequestRateLimit = createRateLimit({
+  action: 'confidential.link-request',
+  max: 3,
+  globalMax: 30,
+  window: '1d',
+});
+
+// The sender's "Send new link" button. Keyed on a hash of the approval token; one approval uses
+// it up, so a handful covers a double click and a reload.
+export const confidentialLinkApproveRateLimit = createRateLimit({
+  action: 'confidential.link-approve',
+  max: 10,
+  globalMax: 60,
+  window: '1h',
+});
+
+// Opening the approval page (GET) shows the title and the recipient's name. The token cannot be
+// guessed, so this only stops one address from walking pages: per approval token and per IP.
+export const confidentialLinkApproveViewRateLimit = createRateLimit({
+  action: 'confidential.link-approve-view',
+  max: 30,
+  globalMax: 300,
+  window: '1h',
 });

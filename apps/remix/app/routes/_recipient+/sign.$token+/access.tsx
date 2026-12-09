@@ -8,11 +8,15 @@ import { prisma } from '@documenso/prisma';
 import { Trans } from '@lingui/react/macro';
 import { FileXIcon, LockKeyholeIcon, TimerOffIcon } from 'lucide-react';
 import { redirect } from 'react-router';
-
 import { DocumentSigningAuthPageView } from '~/components/general/document-signing/document-signing-auth-page';
 import { ConfidentialCodeForm } from '~/components/general/document-signing/st-confidential-code-form';
+import { ConfidentialLinkRequestPanel } from '~/components/general/document-signing/st-confidential-link-request';
 import { RecipientBranding } from '~/components/general/recipient-branding';
 import { useCspNonce } from '~/utils/nonce';
+import {
+  getExpiredLinkRequestState,
+  handleConfidentialLinkRequestAction,
+} from '~/utils/st-confidential-link-request.server';
 
 import type { Route } from './+types/access';
 
@@ -41,8 +45,12 @@ export async function loader({ params, request }: Route.LoaderArgs) {
     throw redirect(`/sign/${encodeURIComponent(token)}`);
   }
 
-  if (linkState.state === 'DELETED' || linkState.state === 'EXPIRED') {
+  if (linkState.state === 'DELETED') {
     return { state: linkState.state };
+  }
+
+  if (linkState.state === 'EXPIRED') {
+    return { state: linkState.state, ...(await getExpiredLinkRequestState(linkState.recipientId)) };
   }
 
   const branding = await loadRecipientBrandingByTeamId({ teamId: linkState.teamId });
@@ -78,7 +86,11 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   };
 }
 
-export default function RecipientLinkAccessPage({ loaderData }: Route.ComponentProps) {
+export async function action({ params, request }: Route.ActionArgs) {
+  return await handleConfidentialLinkRequestAction({ request, token: params.token });
+}
+
+export default function RecipientLinkAccessPage({ loaderData, actionData }: Route.ComponentProps) {
   const cspNonce = useCspNonce();
 
   if (loaderData.state === 'DELETED') {
@@ -100,7 +112,11 @@ export default function RecipientLinkAccessPage({ loaderData }: Route.ComponentP
         title={<Trans>This link has expired</Trans>}
         testId="recipient-link-expired"
       >
-        <Trans>Ask the sender to send you a new copy.</Trans>
+        <ConfidentialLinkRequestPanel
+          canRequest={loaderData.canRequest}
+          hasOpenRequest={loaderData.hasOpenRequest}
+          actionData={actionData}
+        />
       </RecipientLinkNotice>
     );
   }

@@ -26,6 +26,8 @@ export const RecipientConfidentialLinkBadge = ({ envelopeId, recipientId }: Reci
 
   const { data: linkStatus } = trpcReact.lifecycle.getConfidentialLinkStatus.useQuery({ envelopeId, recipientId });
   const isExpired = linkStatus?.isExpired === true;
+  // A request is moot once the link works again (the owner resent the copy themselves).
+  const hasOpenRequest = isExpired && linkStatus?.hasOpenRequest === true;
   const linkEndsAt = linkStatus?.expiresAt
     ? i18n.date(linkStatus.expiresAt, { dateStyle: 'medium', timeStyle: 'short' })
     : null;
@@ -77,17 +79,29 @@ export const RecipientConfidentialLinkBadge = ({ envelopeId, recipientId }: Reci
     <PopoverHover
       trigger={
         <Badge
-          variant={isExpired ? 'warning' : 'neutral'}
+          variant={isExpired || hasOpenRequest ? 'warning' : 'neutral'}
           data-testid={`recipient-confidential-link-${recipientId}`}
           data-expired={isExpired ? 'true' : 'false'}
+          data-requested={hasOpenRequest ? 'true' : 'false'}
         >
           <LockKeyholeIcon className="mr-1 h-3 w-3" />
-          {isExpired ? <Trans>Link expired: resend</Trans> : <Trans>Confidential link</Trans>}
+          {hasOpenRequest ? (
+            <Trans>New link requested</Trans>
+          ) : isExpired ? (
+            <Trans>Link expired: resend</Trans>
+          ) : (
+            <Trans>Confidential link</Trans>
+          )}
         </Badge>
       }
     >
       <p className="text-muted-foreground text-sm">
-        {isExpired ? (
+        {hasOpenRequest ? (
+          <Trans>
+            This recipient's link has expired and they asked for a new one. We emailed you a button to approve it, or
+            resend the signed copy here.
+          </Trans>
+        ) : isExpired ? (
           <Trans>
             This recipient's link has expired, so they can no longer open the signed copy. Resend the signed copy to
             give them a working link.

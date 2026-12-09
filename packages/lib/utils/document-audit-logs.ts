@@ -1060,6 +1060,19 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
             user: msg`${user} made the document no longer confidential`,
           },
     )
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.CONFIDENTIAL_LINK_REQUESTED }, ({ data }) => {
+      const message =
+        data.notified === 'TEAM_ADMINS'
+          ? msg`${data.recipientEmail} asked for a new link to the signed copy; the team admins were asked to approve`
+          : msg`${data.recipientEmail} asked for a new link to the signed copy; the sender was asked to approve`;
+
+      return { anonymous: message, you: message, user: message };
+    })
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.CONFIDENTIAL_LINK_REQUEST_APPROVED }, ({ data }) => ({
+      anonymous: msg`The request for a new link was approved from the email; a new link was sent to ${data.recipientEmail}`,
+      you: msg`You approved the request for a new link from the email; a new link was sent to ${data.recipientEmail}`,
+      user: msg`${user} approved the request for a new link from the email; a new link was sent to ${data.recipientEmail}`,
+    }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.ST_UNRECOGNISED_EVENT }, ({ data }) => {
       const message = msg`An event this version cannot show (${data.storedType})`;
 

@@ -1,5 +1,6 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
+import { hasOpenConfidentialLinkRequest } from '@documenso/lib/server-only/st-confidential-access/confidential-link-request';
 import { getConfidentialLinkExpiresAt } from '@documenso/lib/server-only/st-confidential-access/recipient-link-state';
 import { prisma } from '@documenso/prisma';
 import { EnvelopeType } from '@prisma/client';
@@ -13,7 +14,7 @@ import { authenticatedProcedure } from '../trpc';
  */
 export const getConfidentialLinkStatusRoute = authenticatedProcedure
   .input(z.object({ envelopeId: z.string(), recipientId: z.number() }))
-  .output(z.object({ expiresAt: z.date().nullable(), isExpired: z.boolean() }))
+  .output(z.object({ expiresAt: z.date().nullable(), isExpired: z.boolean(), hasOpenRequest: z.boolean() }))
   .query(async ({ input, ctx }) => {
     const { envelopeWhereInput } = await getEnvelopeWhereInput({
       id: { type: 'envelopeId', id: input.envelopeId },
@@ -37,5 +38,9 @@ export const getConfidentialLinkStatusRoute = authenticatedProcedure
       completedAt: envelope.completedAt,
     });
 
-    return { expiresAt, isExpired: expiresAt !== null && expiresAt.getTime() <= Date.now() };
+    return {
+      expiresAt,
+      isExpired: expiresAt !== null && expiresAt.getTime() <= Date.now(),
+      hasOpenRequest: await hasOpenConfidentialLinkRequest(input.recipientId),
+    };
   });

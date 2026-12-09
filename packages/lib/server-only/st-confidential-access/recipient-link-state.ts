@@ -29,7 +29,7 @@ export type RecipientLinkState =
   | { state: 'UNKNOWN' }
   | { state: 'OPEN'; isConfidentialCopy: boolean }
   | { state: 'DELETED' }
-  | { state: 'EXPIRED' }
+  | { state: 'EXPIRED'; recipientId: number }
   | {
       state: 'CODE_REQUIRED';
       recipient: { id: number; name: string; email: string; envelopeId: string };
@@ -167,7 +167,7 @@ export const getRecipientLinkState = async ({
   });
 
   if (expiresAt && expiresAt.getTime() <= Date.now()) {
-    return { state: 'EXPIRED' };
+    return { state: 'EXPIRED', recipientId: recipient.id };
   }
 
   const cookieValue = readCookie(cookieHeader, getConfidentialAccessCookieNameForApp(token));

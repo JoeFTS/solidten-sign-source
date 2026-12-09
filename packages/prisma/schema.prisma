@@ -711,6 +711,8 @@ model Recipient {
   smsMessages SmsMessage[]
   fileUploads FieldFileUpload[]
 
+  confidentialLinkRequests ConfidentialLinkRequest[]
+
   @@index([token])
   @@index([email])
   @@index([envelopeId])
@@ -1797,5 +1799,27 @@ model ConfidentialAccessCode {
   sentAt         DateTime @default(now())
   expiresAt      DateTime
 
+  @@index([envelopeId])
+}
+
+/// Solid Ten Sign: a recipient whose confidential link expired asked for a new one. One row per
+/// person asked to approve (the sender, or each team admin when the sender cannot act); the rows
+/// of one request share `requestGroupId`, and the first approval closes the whole group. Only a
+/// SHA-256 of the emailed approval token is kept.
+model ConfidentialLinkRequest {
+  id                String    @id @default(cuid())
+  requestGroupId    String
+  recipientId       Int
+  recipient         Recipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  envelopeId        String
+  approverUserId    Int
+  approvalTokenHash String    @unique
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime
+  approvedAt        DateTime?
+  approvedByUserId  Int?
+
+  @@index([recipientId, expiresAt])
+  @@index([requestGroupId])
   @@index([envelopeId])
 }

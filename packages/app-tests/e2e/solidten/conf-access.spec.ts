@@ -393,7 +393,7 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
     await shot(page, '06-audit-log.png');
   });
 
-  test('the link expires 30 days after the latest signed-copy email; a resend renews it', async ({ request, page }) => {
+  test('the link expires 60 days after the latest signed-copy email; a resend renews it', async ({ request, page }) => {
     test.skip(!MAIL_SINK_URL, 'needs E2E_MAIL_SINK_URL');
 
     const owner = await createOwner();
@@ -404,8 +404,8 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
       .poll(async () => (await findMails(signer.email, COMPLETED_SUBJECT)).length, { timeout: 90_000 })
       .toBe(1);
 
-    // Move the clock: completion and the signed-copy email were 31 days ago.
-    const past = new Date(Date.now() - 31 * DAY_MS);
+    // Move the clock: completion and the signed-copy email were 61 days ago.
+    const past = new Date(Date.now() - 61 * DAY_MS);
     await prisma.envelope.update({ where: { id: envelopeId }, data: { completedAt: past } });
     await prisma.documentAuditLog.updateMany({
       where: { envelopeId, type: 'EMAIL_SENT', data: { path: ['emailType'], equals: 'DOCUMENT_COMPLETED' } },
@@ -414,7 +414,7 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
 
     await page.goto(`/sign/${signer.token}/complete`);
     await expect(page.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
-    await expect(page.getByText('Ask the sender to send you a new copy.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Request a new link' })).toBeVisible();
     await shot(page, '04-expired-page.png');
 
     for (const url of fileUrls(signer.token, envelopeId, item)) {
@@ -438,7 +438,7 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
     await expect(badge).toHaveAttribute('data-expired', 'true');
     await shot(page, '08-owner-badge-link-expired.png');
 
-    // The owner resends the signed copy: a new completed-copy email starts the 30 days again.
+    // The owner resends the signed copy: a new completed-copy email starts the 60 days again.
     const resendRes = await request.post(`${API_URL}/envelope/recipient/resend-signed-copy`, {
       headers: owner.authHeaders,
       data: { envelopeId, recipientId: signer.id },
@@ -739,8 +739,8 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
       .poll(async () => (await findMails(signer.email, COMPLETED_SUBJECT)).length, { timeout: 90_000 })
       .toBe(1);
 
-    // The document completed, and its signed copy was emailed, 40 days ago.
-    const longAgo = new Date(Date.now() - 40 * DAY_MS);
+    // The document completed, and its signed copy was emailed, 70 days ago.
+    const longAgo = new Date(Date.now() - 70 * DAY_MS);
     await prisma.envelope.update({ where: { id: envelopeId }, data: { completedAt: longAgo } });
     await prisma.documentAuditLog.updateMany({
       where: { envelopeId, type: 'EMAIL_SENT', data: { path: ['emailType'], equals: 'DOCUMENT_COMPLETED' } },
@@ -767,7 +767,7 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
     // A team API token is logged as the team, as upstream does for every change made with it.
     expect(turnedOn.name).toBe(owner.team.name);
 
-    // No sudden expiry: the link asks for the code, because its 30 days start now.
+    // No sudden expiry: the link asks for the code, because its 60 days start now.
     expect((await request.get(downloadUrl)).status()).toBe(403);
     expect(await linkCode()).toBe('CONFIDENTIAL_CODE_REQUIRED');
 
@@ -775,10 +775,10 @@ test.describe('Solid Ten Sign: confidential documents need an emailed code; dele
     await setConfidential(true);
     expect(await auditCount(envelopeId, 'DOCUMENT_CONFIDENTIAL_OPTION_UPDATED')).toBe(1);
 
-    // 31 days after it was turned on, the link has expired.
+    // 61 days after it was turned on, the link has expired.
     await prisma.documentAuditLog.update({
       where: { id: turnedOn.id },
-      data: { createdAt: new Date(Date.now() - 31 * DAY_MS) },
+      data: { createdAt: new Date(Date.now() - 61 * DAY_MS) },
     });
     expect(await linkCode()).toBe('LINK_EXPIRED');
 

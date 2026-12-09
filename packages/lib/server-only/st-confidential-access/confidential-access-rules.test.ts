@@ -52,13 +52,13 @@ describe('getConfidentialLinkExpiry', () => {
     );
   });
 
-  it('reads the number of days from the environment, falling back to 30 for bad values', () => {
+  it('reads the number of days from the environment, falling back to 60 for bad values', () => {
     expect(getConfidentialLinkDays('7')).toBe(7);
-    expect(getConfidentialLinkDays(undefined)).toBe(30);
-    expect(getConfidentialLinkDays('0')).toBe(30);
-    expect(getConfidentialLinkDays('-3')).toBe(30);
-    expect(getConfidentialLinkDays('2.5')).toBe(30);
-    expect(getConfidentialLinkDays('abc')).toBe(30);
+    expect(getConfidentialLinkDays(undefined)).toBe(60);
+    expect(getConfidentialLinkDays('0')).toBe(60);
+    expect(getConfidentialLinkDays('-3')).toBe(60);
+    expect(getConfidentialLinkDays('2.5')).toBe(60);
+    expect(getConfidentialLinkDays('abc')).toBe(60);
   });
 });
 

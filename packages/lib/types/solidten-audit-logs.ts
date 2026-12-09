@@ -36,6 +36,8 @@ export const SOLIDTEN_AUDIT_LOG_TYPES = [
   'DOCUMENT_CONFIDENTIAL_ACCESS_GRANTED',
   'DOCUMENT_DOWNLOADED_BY_RECIPIENT',
   'DOCUMENT_CONFIDENTIAL_OPTION_UPDATED',
+  'CONFIDENTIAL_LINK_REQUESTED',
+  'CONFIDENTIAL_LINK_REQUEST_APPROVED',
   'ST_UNRECOGNISED_EVENT',
 ] as const;
 
@@ -467,6 +469,30 @@ export const ZDocumentAuditLogEventDocumentConfidentialOptionUpdatedSchema = z.o
 });
 
 /**
+ * Event: a recipient whose confidential link expired asked for a new one. `notified` says who was
+ * asked to approve: the sender, or the team admins when the sender could no longer act.
+ */
+export const ZDocumentAuditLogEventConfidentialLinkRequestedSchema = z.object({
+  type: z.literal('CONFIDENTIAL_LINK_REQUESTED'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    linkExpiredAt: z.string().nullable(),
+    requestExpiresAt: z.string(),
+    notified: z.enum(['SENDER', 'TEAM_ADMINS']),
+  }),
+});
+
+/**
+ * Event: the sender (or a team admin) approved the request with the button in the email, without
+ * signing in. The actor is that user; the new link went out as a "Resend signed copy".
+ */
+export const ZDocumentAuditLogEventConfidentialLinkRequestApprovedSchema = z.object({
+  type: z.literal('CONFIDENTIAL_LINK_REQUEST_APPROVED'),
+  data: ZConfidentialRecipientDataSchema.extend({
+    approvedVia: z.literal('EMAIL_LINK'),
+  }),
+});
+
+/**
  * Never stored. A stored entry this build cannot read (a type added by a newer build, or a changed
  * shape) is shown as this instead of failing the whole audit log, so a rollback stays safe.
  */
@@ -505,5 +531,7 @@ export const ZSolidTenDocumentAuditLogEventSchemas = [
   ZDocumentAuditLogEventDocumentConfidentialAccessGrantedSchema,
   ZDocumentAuditLogEventDocumentDownloadedByRecipientSchema,
   ZDocumentAuditLogEventDocumentConfidentialOptionUpdatedSchema,
+  ZDocumentAuditLogEventConfidentialLinkRequestedSchema,
+  ZDocumentAuditLogEventConfidentialLinkRequestApprovedSchema,
   ZDocumentAuditLogEventUnrecognisedSchema,
 ] as const;
