@@ -7,6 +7,7 @@ import {
   hashApprovalToken,
   isApprovalTokenFormat,
   isConfidentialLinkRequestOpen,
+  isConfidentialLinkRequestPending,
   pickConfidentialLinkApprovers,
 } from './confidential-link-request-rules';
 
@@ -67,6 +68,19 @@ describe('request lifetime', () => {
     );
     expect(isConfidentialLinkRequestOpen({ approvedAt: null, expiresAt }, expiresAt)).toBe(false);
     expect(isConfidentialLinkRequestOpen({ approvedAt: createdAt, expiresAt }, createdAt)).toBe(false);
+  });
+});
+
+describe('pending request (the recipient already asked)', () => {
+  it('counts an approval of the last 10 minutes, not an older one or a closed request', () => {
+    const now = new Date('2026-12-09T12:00:00Z');
+    const expiresAt = new Date(now.getTime() + DAY);
+    const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60 * 1000);
+
+    expect(isConfidentialLinkRequestPending({ approvedAt: minutesAgo(9), expiresAt }, now)).toBe(true);
+    expect(isConfidentialLinkRequestPending({ approvedAt: minutesAgo(11), expiresAt }, now)).toBe(false);
+    expect(isConfidentialLinkRequestPending({ approvedAt: null, expiresAt: minutesAgo(1) }, now)).toBe(false);
+    expect(isConfidentialLinkRequestPending({ approvedAt: null, expiresAt }, now)).toBe(true);
   });
 });
 

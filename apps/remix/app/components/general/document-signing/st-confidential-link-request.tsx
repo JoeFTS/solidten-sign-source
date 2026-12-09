@@ -36,16 +36,18 @@ export const ConfidentialLinkRequestPanel = ({
     );
   }
 
+  // Before "already asked": a request left open from an older build, which can never be answered,
+  // must not promise an email.
+  if (!canRequest || actionData?.status === 'REFUSED') {
+    return <Trans>Ask the sender to send you a new copy.</Trans>;
+  }
+
   if (actionData?.status === 'ALREADY_REQUESTED' || hasOpenRequest) {
     return (
       <p data-testid="confidential-link-already-requested">
         <Trans>You already asked for a new link. If the sender approves, you will get it by email.</Trans>
       </p>
     );
-  }
-
-  if (!canRequest || actionData?.status === 'REFUSED') {
-    return <Trans>Ask the sender to send you a new copy.</Trans>;
   }
 
   return (

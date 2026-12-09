@@ -2,6 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 
 export const CONFIDENTIAL_LINK_REQUEST_VALID_DAYS = 7;
 
+/**
+ * After an approval, the new link is on its way for a minute or two (the resend job has not yet
+ * written EMAIL_SENT, so the link still reads as expired). A request approved this recently still
+ * counts as asked, so the recipient cannot send the approver a second request in that gap.
+ */
+export const CONFIDENTIAL_LINK_APPROVAL_SETTLE_MS = 10 * 60 * 1000;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 32 random bytes, base64url: 43 characters. */
@@ -26,6 +33,14 @@ export const isConfidentialLinkRequestOpen = (
   request: { approvedAt: Date | null; expiresAt: Date },
   now: Date = new Date(),
 ) => request.approvedAt === null && request.expiresAt.getTime() > now.getTime();
+
+/** Pending for the recipient: open, or approved so recently that the new link may still be on its way. */
+export const isConfidentialLinkRequestPending = (
+  request: { approvedAt: Date | null; expiresAt: Date },
+  now: Date = new Date(),
+) =>
+  isConfidentialLinkRequestOpen(request, now) ||
+  (request.approvedAt !== null && request.approvedAt.getTime() > now.getTime() - CONFIDENTIAL_LINK_APPROVAL_SETTLE_MS);
 
 export type ConfidentialLinkApprover = { id: number; email: string; name: string | null };
 

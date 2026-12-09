@@ -4,7 +4,8 @@ import type { createRateLimit } from '@documenso/lib/server-only/rate-limit/rate
 import { getTokenRateLimitKey } from '@documenso/lib/server-only/rate-limit/token-rate-limit-key';
 import {
   approveConfidentialLinkRequest,
-  hasOpenConfidentialLinkRequest,
+  canConfidentialLinkRequestBeAnswered,
+  hasPendingConfidentialLinkRequest,
   requestNewConfidentialLink,
 } from '@documenso/lib/server-only/st-confidential-access/confidential-link-request';
 import { hashApprovalToken } from '@documenso/lib/server-only/st-confidential-access/confidential-link-request-rules';
@@ -14,8 +15,6 @@ import {
   confidentialLinkRequestRateLimit,
 } from '@documenso/lib/server-only/st-confidential-access/rate-limits';
 import { getIpAddress } from '@documenso/lib/universal/get-ip-address';
-import { canSendMailToRecipient } from '@documenso/lib/utils/recipient-mail';
-import { prisma } from '@documenso/prisma';
 import { redirect } from 'react-router';
 import { getOptionalLoaderContext } from 'server/utils/get-loader-session';
 import { isWebappOrigin } from 'server/utils/is-webapp-origin';
@@ -28,6 +27,7 @@ export type ConfidentialLinkRequestActionData =
 
 export type ConfidentialLinkApproveActionData =
   | { status: 'SENT'; maskedRecipientEmail: string }
+  | { status: 'LINK_WORKS' }
   | { status: 'INVALID' }
   | { status: 'RATE_LIMITED' }
   | { status: 'REFUSED'; message: string };
@@ -65,18 +65,14 @@ export const assertApprovePageNotLimited = async ({ request, token }: { request:
   }
 };
 
-/** The expired page: whether to offer "Request a new link", or say one is already waiting. */
-export const getExpiredLinkRequestState = async (recipientId: number) => {
-  const recipient = await prisma.recipient.findUniqueOrThrow({
-    where: { id: recipientId },
-    select: { email: true, unverifiedEmailAt: true },
-  });
-
-  return {
-    canRequest: canSendMailToRecipient(recipient),
-    hasOpenRequest: await hasOpenConfidentialLinkRequest(recipientId),
-  };
-};
+/**
+ * The expired page: whether to offer "Request a new link" (only where an approval could ever send
+ * it), or say one is already waiting.
+ */
+export const getExpiredLinkRequestState = async (recipientId: number) => ({
+  canRequest: await canConfidentialLinkRequestBeAnswered(recipientId),
+  hasOpenRequest: await hasPendingConfidentialLinkRequest(recipientId),
+});
 
 export const handleConfidentialLinkRequestAction = async ({
   request,
@@ -106,7 +102,7 @@ export const handleConfidentialLinkRequestAction = async ({
     throw redirect(`/sign/${encodeURIComponent(token)}/access`);
   }
 
-  if (result.status === 'NOT_MAILABLE') {
+  if (result.status === 'CANNOT_SEND') {
     return { status: 'REFUSED' };
   }
 

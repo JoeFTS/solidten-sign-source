@@ -59,6 +59,18 @@ export const run = async ({
   const { recipient } = request;
   const { envelope } = recipient;
 
+  // This row's email can never go out: it ends now, so once no row of the request is open the
+  // recipient may ask again instead of waiting 7 days. The recipient's page said the same either
+  // way when they asked.
+  const closeUnsendableRow = async () => {
+    const now = new Date();
+
+    await prisma.confidentialLinkRequest.updateMany({
+      where: { id: payload.requestId, approvedAt: null, expiresAt: { gt: now } },
+      data: { expiresAt: now },
+    });
+  };
+
   const approver = await prisma.user.findUnique({
     where: { id: request.approverUserId },
     select: { id: true, email: true, name: true, disabled: true },
@@ -66,6 +78,7 @@ export const run = async ({
 
   // A turned-off account, or one that left the team, gets no content of that team's documents.
   if (!approver || approver.disabled || !(await canOwnerReachTeam({ userId: approver.id, teamId: envelope.teamId }))) {
+    await closeUnsendableRow();
     return;
   }
 
@@ -76,6 +89,7 @@ export const run = async ({
   });
 
   if (emailsDisabled) {
+    await closeUnsendableRow();
     return;
   }
 
@@ -87,6 +101,7 @@ export const run = async ({
 
   // The owner already resent the copy before this ran: the link works, so there is nothing to ask.
   if (linkExpiresAt && linkExpiresAt.getTime() > Date.now()) {
+    await closeUnsendableRow();
     return;
   }
 

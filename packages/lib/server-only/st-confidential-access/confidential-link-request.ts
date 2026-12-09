@@ -12,9 +12,15 @@ import type { RequestMetadata } from '../../universal/extract-request-metadata';
 import { alphaid } from '../../universal/id';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import { canSendMailToRecipient } from '../../utils/recipient-mail';
-import { resendCompletedCopy } from '../document/resend-completed-copy';
+import { isCompletedCopyEnabledForRecipient, resendCompletedCopy } from '../document/resend-completed-copy';
+import { getResendCompletedCopyRefusal } from '../document/resend-completed-copy-rules';
+import { getEmailContext } from '../email/get-email-context';
 import { canOwnerReachTeam } from '../team/reassign-envelopes-after-access-loss';
 import { maskEmailAddress } from './confidential-access-rules';
+import {
+  getOpenConfidentialLinkRequestWhere,
+  getPendingConfidentialLinkRequestWhere,
+} from './confidential-link-request-queries';
 import {
   generateApprovalToken,
   getConfidentialLinkRequestExpiry,
@@ -58,18 +64,62 @@ const getTeamAdmins = async (teamId: number) => {
   return members.map(({ user }) => user);
 };
 
+/**
+ * Whether an approval could ever send this recipient a new link: the same document and recipient
+ * rules as "Resend signed copy" (the document's signed-copy email setting, an address that can be
+ * mailed), and the organisation's email not turned off (its owner turned off, or the
+ * disableEmails claim). A turned-off sender is left out on purpose: the team admins are asked
+ * then (decided 12/9), and the approval says why it waits.
+ */
+export const canConfidentialLinkRequestBeAnswered = async (recipientId: number) => {
+  const recipient = await prisma.recipient.findUniqueOrThrow({
+    where: { id: recipientId },
+    select: {
+      id: true,
+      email: true,
+      unverifiedEmailAt: true,
+      envelope: { select: { id: true, status: true, teamId: true, documentMeta: true } },
+    },
+  });
+
+  const { envelope } = recipient;
+
+  if (!canSendMailToRecipient(recipient)) {
+    return false;
+  }
+
+  const refusal = getResendCompletedCopyRefusal({
+    status: envelope.status,
+    recipient,
+    isCopyEnabledForRecipient: await isCompletedCopyEnabledForRecipient({ envelope, recipientId: recipient.id }),
+  });
+
+  if (refusal) {
+    return false;
+  }
+
+  const { emailsDisabled } = await getEmailContext({
+    emailType: 'RECIPIENT',
+    source: { type: 'team', teamId: envelope.teamId },
+    meta: envelope.documentMeta,
+  });
+
+  return !emailsDisabled;
+};
+
 export type RequestNewConfidentialLinkResult =
   | { status: 'REQUESTED' }
   | { status: 'ALREADY_REQUESTED' }
   | { status: 'NOT_EXPIRED' }
-  | { status: 'NOT_MAILABLE' };
+  | { status: 'CANNOT_SEND' };
 
 /**
  * Solid Ten Sign: the recipient of an expired confidential link asks the sender for a new one.
  *
- * Refused unless the link is EXPIRED and the recipient's address can be mailed. One open request
- * per recipient: a second ask while one is open answers ALREADY_REQUESTED. The answer never says
- * whether the email to the sender went out (the email job sends it).
+ * Refused unless the link is EXPIRED and an approval could ever send the new link
+ * (canConfidentialLinkRequestBeAnswered). One pending request per recipient: a second ask while
+ * one is open, or just approved, answers ALREADY_REQUESTED. The answer never says whether the
+ * email to the sender went out (the email job sends it, and closes a row it cannot send).
  */
 export const requestNewConfidentialLink = async ({
   token,
@@ -94,7 +144,6 @@ export const requestNewConfidentialLink = async ({
       id: true,
       name: true,
       email: true,
-      unverifiedEmailAt: true,
       envelopeId: true,
       envelope: {
         select: {
@@ -106,8 +155,8 @@ export const requestNewConfidentialLink = async ({
     },
   });
 
-  if (!canSendMailToRecipient(recipient)) {
-    return { status: 'NOT_MAILABLE' };
+  if (!(await canConfidentialLinkRequestBeAnswered(recipient.id))) {
+    return { status: 'CANNOT_SEND' };
   }
 
   const { envelope } = recipient;
@@ -136,11 +185,11 @@ export const requestNewConfidentialLink = async ({
     // One request at a time per recipient: parallel clicks wait here, then see the open request.
     await tx.$queryRaw`SELECT "id" FROM "Recipient" WHERE "id" = ${recipient.id} FOR UPDATE`;
 
-    const open = await tx.confidentialLinkRequest.count({
-      where: { recipientId: recipient.id, approvedAt: null, expiresAt: { gt: now } },
+    const pending = await tx.confidentialLinkRequest.count({
+      where: getPendingConfidentialLinkRequestWhere(recipient.id, now),
     });
 
-    if (open > 0) {
+    if (pending > 0) {
       return null;
     }
 
@@ -211,11 +260,13 @@ export const requestNewConfidentialLink = async ({
   return { status: 'REQUESTED' };
 };
 
-/** Whether the recipient behind this link has a request waiting for the sender. */
+/** Whether the recipient behind this link has a request waiting for the sender (the owner's badge). */
 export const hasOpenConfidentialLinkRequest = async (recipientId: number) =>
-  (await prisma.confidentialLinkRequest.count({
-    where: { recipientId, approvedAt: null, expiresAt: { gt: new Date() } },
-  })) > 0;
+  (await prisma.confidentialLinkRequest.count({ where: getOpenConfidentialLinkRequestWhere(recipientId) })) > 0;
+
+/** Whether the recipient already asked: a request is open, or was approved minutes ago (the expired page). */
+export const hasPendingConfidentialLinkRequest = async (recipientId: number) =>
+  (await prisma.confidentialLinkRequest.count({ where: getPendingConfidentialLinkRequestWhere(recipientId) })) > 0;
 
 const findOpenRequestByToken = async (token: string) => {
   if (!isApprovalTokenFormat(token)) {
@@ -235,6 +286,7 @@ const findOpenRequestByToken = async (token: string) => {
           id: true,
           name: true,
           email: true,
+          token: true,
           envelope: {
             select: {
               id: true,
@@ -260,6 +312,61 @@ const findOpenRequestByToken = async (token: string) => {
   });
 
   return approvedSibling > 0 ? null : request;
+};
+
+const isRecipientLinkWorking = async (recipientToken: string) => {
+  const { state } = await getRecipientLinkState({ token: recipientToken });
+
+  return state === 'OPEN' || state === 'CODE_REQUIRED';
+};
+
+/** Ends every open row of the request without an approval. Returns how many rows it ended. */
+const closeRequestGroup = async (requestGroupId: string) => {
+  const now = new Date();
+
+  const closed = await prisma.confidentialLinkRequest.updateMany({
+    where: { requestGroupId, approvedAt: null, expiresAt: { gt: now } },
+    data: { expiresAt: now },
+  });
+
+  return closed.count;
+};
+
+/**
+ * A token whose request was closed without an approval within its 7 days (most often by the
+ * owner's manual resend) while the recipient's link works again: the approver is told the link
+ * already works, not "no longer valid". Only the approver holds the token, so this tells no one
+ * else anything. Reads only.
+ */
+export const isConfidentialLinkRequestAnsweredByWorkingLink = async (token: string) => {
+  if (!isApprovalTokenFormat(token)) {
+    return false;
+  }
+
+  const request = await prisma.confidentialLinkRequest.findUnique({
+    where: { approvalTokenHash: hashApprovalToken(token) },
+    select: {
+      requestGroupId: true,
+      createdAt: true,
+      approvedAt: true,
+      recipient: { select: { token: true, envelope: { select: { deletedAt: true } } } },
+    },
+  });
+
+  if (
+    !request ||
+    request.approvedAt !== null ||
+    request.recipient.envelope.deletedAt ||
+    getConfidentialLinkRequestExpiry(request.createdAt).getTime() <= Date.now()
+  ) {
+    return false;
+  }
+
+  const approvedSibling = await prisma.confidentialLinkRequest.count({
+    where: { requestGroupId: request.requestGroupId, approvedAt: { not: null } },
+  });
+
+  return approvedSibling === 0 && (await isRecipientLinkWorking(request.recipient.token));
 };
 
 export type ConfidentialLinkRequestView = {
@@ -296,6 +403,7 @@ export const getConfidentialLinkRequestView = async (token: string): Promise<Con
 
 export type ApproveConfidentialLinkRequestResult =
   | { status: 'SENT'; maskedRecipientEmail: string }
+  | { status: 'LINK_WORKS' }
   | { status: 'INVALID' }
   | { status: 'REFUSED'; message: string };
 
@@ -304,6 +412,10 @@ export type ApproveConfidentialLinkRequestResult =
  * press, a second approver of the same request, or a parallel POST gets INVALID. The new link is
  * the normal "Resend signed copy" (as the approver), which renews the link's days when its email
  * goes out. When that resend is refused, the claim is given back and the reason shown.
+ *
+ * When the recipient's link works again (the owner resent the copy by hand, or turned the option
+ * off), nothing is sent: the request is closed without an approval (expiresAt = now, no APPROVED
+ * audit entry, since nobody approved a send) and the answer is LINK_WORKS.
  */
 export const approveConfidentialLinkRequest = async ({
   token,
@@ -315,7 +427,9 @@ export const approveConfidentialLinkRequest = async ({
   const request = await findOpenRequestByToken(token);
 
   if (!request) {
-    return { status: 'INVALID' };
+    return (await isConfidentialLinkRequestAnsweredByWorkingLink(token))
+      ? { status: 'LINK_WORKS' }
+      : { status: 'INVALID' };
   }
 
   const approver = await prisma.user.findUnique({
@@ -325,6 +439,13 @@ export const approveConfidentialLinkRequest = async ({
 
   if (!approver) {
     return { status: 'INVALID' };
+  }
+
+  const { recipient } = request;
+  if (await isRecipientLinkWorking(recipient.token)) {
+    await closeRequestGroup(request.requestGroupId);
+
+    return { status: 'LINK_WORKS' };
   }
 
   const claimedAt = new Date();
@@ -352,7 +473,14 @@ export const approveConfidentialLinkRequest = async ({
     // asked"). A refusal below opens them again.
     if (count > 0) {
       await tx.confidentialLinkRequest.updateMany({
-        where: { requestGroupId: request.requestGroupId, id: { not: request.id }, approvedAt: null },
+        // Open rows only: a row the email job already closed must stay closed if this claim is
+        // given back below (the give-back reopens exactly the rows set to claimedAt here).
+        where: {
+          requestGroupId: request.requestGroupId,
+          id: { not: request.id },
+          approvedAt: null,
+          expiresAt: { gt: claimedAt },
+        },
         data: { expiresAt: claimedAt },
       });
     }
@@ -363,8 +491,6 @@ export const approveConfidentialLinkRequest = async ({
   if (claimed === 0) {
     return { status: 'INVALID' };
   }
-
-  const { recipient } = request;
 
   try {
     await resendCompletedCopy({
@@ -405,6 +531,12 @@ export const approveConfidentialLinkRequest = async ({
         data: { expiresAt: request.expiresAt },
       }),
     ]);
+
+    // A manual resend that reached the recipient while this claim was held skipped these rows:
+    // the link works, so what was just given back must not stay open.
+    if (await isRecipientLinkWorking(recipient.token)) {
+      await closeRequestGroup(request.requestGroupId);
+    }
 
     return {
       status: 'REFUSED',

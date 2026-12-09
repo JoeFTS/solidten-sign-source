@@ -1,4 +1,5 @@
 import { prisma } from '@documenso/prisma';
+import type { DocumentMeta } from '@prisma/client';
 import { BackgroundJobStatus, EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
@@ -50,6 +51,20 @@ export type ResendCompletedCopyOptions = {
   requestMetadata: ApiRequestMetadata;
 };
 
+/**
+ * The same rule as the first send (send-document-completed-emails.handler.ts): the document's
+ * "document completed" email setting, or a signer hosted in person.
+ */
+export const isCompletedCopyEnabledForRecipient = async ({
+  envelope,
+  recipientId,
+}: {
+  envelope: { id: string; documentMeta: DocumentMeta | null };
+  recipientId: number;
+}) =>
+  extractDerivedDocumentEmailSettings(envelope.documentMeta).documentCompleted ||
+  (await getInPersonCompletionEmailRecipientIds({ envelope })).includes(recipientId);
+
 const refuse = (message: string, code: AppErrorCode = AppErrorCode.INVALID_REQUEST) =>
   new AppError(code, { message, userMessage: message });
 
@@ -96,11 +111,7 @@ export const resendCompletedCopy = async ({
     throw refuse('Recipient not found', AppErrorCode.NOT_FOUND);
   }
 
-  // The same rule as the first send (send-document-completed-emails.handler.ts): the document's
-  // "document completed" email setting, or a signer hosted in person.
-  const isCopyEnabledForRecipient =
-    extractDerivedDocumentEmailSettings(envelope.documentMeta).documentCompleted ||
-    (await getInPersonCompletionEmailRecipientIds({ envelope })).includes(recipient.id);
+  const isCopyEnabledForRecipient = await isCompletedCopyEnabledForRecipient({ envelope, recipientId: recipient.id });
 
   const refusal = getResendCompletedCopyRefusal({ status: envelope.status, recipient, isCopyEnabledForRecipient });
 

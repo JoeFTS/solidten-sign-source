@@ -1,4 +1,7 @@
-import { getConfidentialLinkRequestView } from '@documenso/lib/server-only/st-confidential-access/confidential-link-request';
+import {
+  getConfidentialLinkRequestView,
+  isConfidentialLinkRequestAnsweredByWorkingLink,
+} from '@documenso/lib/server-only/st-confidential-access/confidential-link-request';
 import { Button } from '@documenso/ui/primitives/button';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CircleCheckIcon, LinkIcon, TimerOffIcon } from 'lucide-react';
@@ -22,6 +25,10 @@ export async function loader({ params, request }: Route.LoaderArgs) {
   const view = await getConfidentialLinkRequestView(params.token);
 
   if (!view) {
+    if (await isConfidentialLinkRequestAnsweredByWorkingLink(params.token)) {
+      return { state: 'LINK_WORKS' as const };
+    }
+
     return { state: 'INVALID' as const };
   }
 
@@ -57,7 +64,39 @@ export default function ConfidentialLinkApprovePage({ loaderData, actionData }: 
     );
   }
 
-  if (actionData?.status === 'INVALID' || loaderData.state === 'INVALID') {
+  if (actionData?.status === 'LINK_WORKS' || (loaderData.state === 'LINK_WORKS' && !actionData)) {
+    return (
+      <ApproveNotice
+        icon={<CircleCheckIcon className="h-10 w-10 text-green-500" />}
+        title={<Trans>Nothing to send</Trans>}
+        testId="confidential-link-approve-link-works"
+      >
+        <Trans>The recipient's link already works. Nothing was sent.</Trans>
+      </ApproveNotice>
+    );
+  }
+
+  // The action's answer wins over the loader, which runs again after it: a refusal that closed this
+  // approver's button must still show its reason, not "no longer valid".
+  if (loaderData.state !== 'OPEN' && (actionData?.status === 'REFUSED' || actionData?.status === 'RATE_LIMITED')) {
+    return (
+      <ApproveNotice
+        icon={<TimerOffIcon className="h-10 w-10 text-muted-foreground" />}
+        title={<Trans>The new link was not sent</Trans>}
+        testId="confidential-link-approve-closed"
+      >
+        <p data-testid="confidential-link-approve-refused">
+          {actionData.status === 'REFUSED' ? (
+            actionData.message
+          ) : (
+            <Trans>Too many tries. Wait an hour and try again.</Trans>
+          )}
+        </p>
+      </ApproveNotice>
+    );
+  }
+
+  if (actionData?.status === 'INVALID' || loaderData.state !== 'OPEN') {
     return (
       <ApproveNotice
         icon={<TimerOffIcon className="h-10 w-10 text-muted-foreground" />}

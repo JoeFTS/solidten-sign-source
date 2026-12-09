@@ -19,6 +19,7 @@ import { getStSenderTemplateVariables } from '../../../server-only/email/st-enve
 import { getStoredDocumentBytes } from '../../../server-only/email/stored-document-size';
 import { getInPersonCompletionEmailRecipientIds } from '../../../server-only/in-person/in-person-completion-email';
 import { assertOrganisationRatesAndLimits } from '../../../server-only/rate-limit/assert-organisation-rates-and-limits';
+import { closeOpenConfidentialLinkRequests } from '../../../server-only/st-confidential-access/confidential-link-request-queries';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../../types/document-audit-logs';
 import { extractDerivedDocumentEmailSettings } from '../../../types/document-email';
 import { getFileServerSide } from '../../../universal/upload/get-file.server';
@@ -380,6 +381,10 @@ export const run = async ({ payload, io }: { payload: TSendDocumentCompletedEmai
         // Solid Ten Sign: the mail server accepted the resent copy, so it is no longer "not delivered".
         if (resend) {
           await prisma.recipient.update({ where: { id: recipient.id }, data: { deliveryFailedAt: null } });
+          // The recipient's link works again: a "Request a new link" still waiting is answered.
+          await closeOpenConfidentialLinkRequests(recipient.id).catch((error: unknown) => {
+            io.logger.warn(`Could not close the link requests of recipient ${recipient.id}: ${String(error)}`);
+          });
         }
       });
     }),
