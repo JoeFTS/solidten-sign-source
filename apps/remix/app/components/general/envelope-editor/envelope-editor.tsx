@@ -25,7 +25,7 @@ import {
   UploadIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router';
 import { match } from 'ts-pattern';
 
 import { EnvelopeDeleteDialog } from '~/components/dialogs/envelope-delete-dialog';
@@ -85,9 +85,35 @@ export const EnvelopeEditor = () => {
     syncEnvelope,
     flushAutosave,
     resetForms,
+    hasFailedChanges,
   } = useCurrentEnvelopeEditor();
 
   const [searchParams, setSearchParams] = useSearchParams();
+
+  // Solid Ten Sign: leaving the editor through a link inside the app while a change failed to save
+  // asks first (closing the tab asks through beforeunload). A normal change still waiting for its
+  // save is sent as the editor closes, with no question. Step changes are not blocked.
+  const leaveBlocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      currentLocation.pathname !== nextLocation.pathname && hasFailedChanges(),
+  );
+
+  useEffect(() => {
+    if (leaveBlocker.state !== 'blocked') {
+      return;
+    }
+
+    // eslint-disable-next-line no-alert
+    const leave = window.confirm(
+      t`Some changes are not saved yet. Sign is still trying to save them. Leave anyway? Sign tries one last time as you leave.`,
+    );
+
+    if (leave) {
+      leaveBlocker.proceed();
+    } else {
+      leaveBlocker.reset();
+    }
+  }, [leaveBlocker.state]);
 
   const {
     general: { minimizeLeftSidebar, allowUploadAndRecipientStep, allowAddFieldsStep, allowPreviewStep },
@@ -383,8 +409,8 @@ export const EnvelopeEditor = () => {
                 templateId={mapSecondaryIdToTemplateId(envelope.secondaryId)}
                 directLink={envelope.directLink}
                 recipients={envelope.recipients}
-                onCreateSuccess={async () => await syncEnvelope()}
-                onDeleteSuccess={async () => await syncEnvelope()}
+                onCreateSuccess={async () => await syncEnvelope().catch((err) => console.error(err))}
+                onDeleteSuccess={async () => await syncEnvelope().catch((err) => console.error(err))}
                 trigger={
                   <Button variant="ghost" size="sm" className="w-full justify-start" title={t(msg`Direct Link`)}>
                     <LinkIcon className="h-4 w-4" />

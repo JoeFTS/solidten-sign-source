@@ -73,7 +73,8 @@ export const EnvelopeDistributeDialog = ({
 }: EnvelopeDistributeDialogProps) => {
   const organisation = useCurrentOrganisation();
 
-  const { envelope, syncEnvelope, isAutosaving, autosaveError } = useCurrentEnvelopeEditor();
+  const { envelope, syncEnvelope, isAutosaving, autosaveError, flushAutosave, hasUnsavedChanges, envelopeSaveFailed } =
+    useCurrentEnvelopeEditor();
 
   const { toast } = useToast();
   const { t, i18n } = useLingui();
@@ -82,6 +83,8 @@ export const EnvelopeDistributeDialog = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  // Solid Ten Sign: the resync could not reach the server; nothing may be sent from a copy we could not check.
+  const [syncFailed, setSyncFailed] = useState(false);
   // Solid Ten Sign (F-2): why the last send was refused, shown in the dialog until the next try.
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -109,7 +112,18 @@ export const EnvelopeDistributeDialog = ({
     formState: { isSubmitting },
   } = form;
 
-  const { data: stEmailDefaults } = useStDistributeDialogDefaults({ envelope, form, isOpen });
+  const { data: stEmailDefaults, refetch: refetchStEmailDefaults } = useStDistributeDialogDefaults({
+    envelope,
+    form,
+    isOpen,
+  });
+
+  // Solid Ten Sign: once a waiting title change is stored, show the subject built from it.
+  useEffect(() => {
+    if (isOpen && !envelopeSaveFailed) {
+      void refetchStEmailDefaults();
+    }
+  }, [envelopeSaveFailed]);
 
   const { data: emailData, isLoading: isLoadingEmails } = trpc.enterprise.organisation.email.find.useQuery(
     {
@@ -226,6 +240,18 @@ export const EnvelopeDistributeDialog = ({
   const onFormSubmit = async ({ meta: formMeta }: TEnvelopeDistributeFormSchema) => {
     setRefusal(null);
 
+    // Solid Ten Sign: never send (or schedule) with settings that are not stored yet. The document
+    // would go out with the last stored title, access rule and Confidential option.
+    await flushAutosave();
+
+    if (hasUnsavedChanges()) {
+      setRefusal(
+        t`Some changes are not saved yet, so the document was not sent. Sign keeps trying to save them. Send again when "Sync failed" is gone.`,
+      );
+
+      return;
+    }
+
     const meta = toStDistributeMeta({ formMeta, storedMeta: envelope.documentMeta, defaults: stEmailDefaults });
 
     try {
@@ -295,11 +321,13 @@ export const EnvelopeDistributeDialog = ({
     }
 
     setIsSyncing(true);
+    setSyncFailed(false);
 
     try {
       await syncEnvelope();
     } catch (err) {
       console.error(err);
+      setSyncFailed(true);
     }
 
     setIsSyncing(false);
@@ -307,6 +335,7 @@ export const EnvelopeDistributeDialog = ({
 
   useEffect(() => {
     setRefusal(null);
+    setSyncFailed(false);
 
     // Default the distribution method tab to the envelope's configured setting.
     if (isOpen && envelope.documentMeta) {
@@ -561,6 +590,28 @@ export const EnvelopeDistributeDialog = ({
                   </Alert>
                 )}
 
+                {syncFailed && !isSyncing && (
+                  <Alert variant="warning" data-testid="envelope-distribute-sync-failed">
+                    <AlertDescription>
+                      <Trans>
+                        We could not reach the server, so we cannot check that all your changes are saved. Close
+                        this window and try again in a moment.
+                      </Trans>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
+                {envelopeSaveFailed && !isSyncing && (
+                  <Alert variant="warning" data-testid="envelope-distribute-unsaved">
+                    <AlertDescription>
+                      <Trans>
+                        Some changes are not saved yet. Sign keeps trying to save them. You can send once they are
+                        saved.
+                      </Trans>
+                    </AlertDescription>
+                  </Alert>
+                )}
+
                 <DialogFooter>
                   <DialogClose asChild>
                     <Button type="button" variant="secondary" disabled={isSubmitting}>
@@ -568,7 +619,7 @@ export const EnvelopeDistributeDialog = ({
                     </Button>
                   </DialogClose>
 
-                  <Button loading={isSubmitting} disabled={isSyncing} type="submit">
+                  <Button loading={isSubmitting} disabled={isSyncing || envelopeSaveFailed || syncFailed} type="submit">
                     {isScheduling ? (
                       <Trans>Schedule</Trans>
                     ) : distributionMethod === DocumentDistributionMethod.EMAIL ? (

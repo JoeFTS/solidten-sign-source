@@ -288,8 +288,8 @@ test.describe('sending while a change is unsaved', () => {
       .toContain('Recovered Title');
   });
 
-  // Open finding R1 (test-retry): the Send dialog does not block yet. Remove test.fail when fixed.
-  test.fail('Send while the access rule and Confidential are unsaved: the send must be blocked', async ({ page }) => {
+  // R1 (test-retry), fixed in d7bd2138c: Send is disabled while a change is not stored.
+  test('Send while the access rule and Confidential are unsaved: the send must be blocked', async ({ page }) => {
     const draft = await openDraftInEditor(page);
     const outage = await simulateOutage(page);
 

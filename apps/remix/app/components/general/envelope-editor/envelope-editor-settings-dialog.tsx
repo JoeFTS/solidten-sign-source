@@ -1,4 +1,7 @@
-import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import {
+  ENVELOPE_UPDATE_NOT_SAVED_YET,
+  useCurrentEnvelopeEditor,
+} from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { DATE_FORMATS, DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
 import { DOCUMENT_DISTRIBUTION_METHODS, DOCUMENT_SIGNATURE_TYPES } from '@documenso/lib/constants/document';
@@ -310,6 +313,18 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
         });
       }
     } catch (err) {
+      // Solid Ten Sign: the change is kept and retried; say so instead of "try again later".
+      if (err instanceof Error && err.message === ENVELOPE_UPDATE_NOT_SAVED_YET) {
+        toast({
+          title: t`Not saved yet`,
+          description: t`We could not reach the server. We will keep trying, and your settings are saved as soon as it answers. Do not send the document until "Sync failed" is gone.`,
+          variant: 'destructive',
+          duration: 10000,
+        });
+
+        return;
+      }
+
       const error = AppError.parseError(err);
 
       console.error(error);

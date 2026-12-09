@@ -47,6 +47,12 @@ export type EnvelopeEditorTab = 'fields' | 'contents';
 
 type UpdateEnvelopePayload = Pick<TUpdateEnvelopeRequest, 'data' | 'meta'>;
 
+/** Solid Ten Sign: message of the error updateEnvelopeAsync throws when the change is kept for a retry. */
+export const ENVELOPE_UPDATE_NOT_SAVED_YET = 'ENVELOPE_UPDATE_NOT_SAVED_YET';
+
+/** Solid Ten Sign: message of the error syncEnvelope throws when the server could not be reached. */
+export const ENVELOPE_RELOAD_FAILED = 'ENVELOPE_RELOAD_FAILED';
+
 type SetRecipientsPayload = (TSetEnvelopeRecipientsRequest['recipients'][number] & {
   /**
    * Stable client-side key for the signer row, echoed to the server as
@@ -96,6 +102,15 @@ type EnvelopeEditorProviderValue = {
   isAutosaving: boolean;
   flushAutosave: () => Promise<TEditorEnvelope>;
   autosaveError: boolean;
+  /**
+   * Solid Ten Sign: true while any change is not stored yet (a failed save or a change waiting for
+   * its retry). Read at the moment of the call, not from the last render.
+   */
+  hasUnsavedChanges: () => boolean;
+  /** Solid Ten Sign: true while a title or settings change failed and waits for its retry. */
+  hasFailedChanges: () => boolean;
+  /** Solid Ten Sign: the same as hasFailedChanges(), as state for rendering (the Send button). */
+  envelopeSaveFailed: boolean;
   resetForms: () => void;
 
   relativePath: {
@@ -188,7 +203,15 @@ export const EnvelopeEditorProvider = ({
     envelope: false,
   });
 
+  const saverErrorsRef = useRef<Record<'recipients' | 'fields' | 'contents' | 'envelope', boolean>>({
+    recipients: false,
+    fields: false,
+    contents: false,
+    envelope: false,
+  });
+
   const setSaverError = useCallback((saver: 'recipients' | 'fields' | 'contents' | 'envelope', failed: boolean) => {
+    saverErrorsRef.current = { ...saverErrorsRef.current, [saver]: failed };
     setSaverErrors((prev) => (prev[saver] === failed ? prev : { ...prev, [saver]: failed }));
   }, []);
 
@@ -533,6 +556,8 @@ export const EnvelopeEditorProvider = ({
    */
   const pendingEnvelopeUpdateRef = useRef<UpdateEnvelopePayload | null>(null);
   const envelopeUpdateFailedRef = useRef(false);
+  const envelopeSaveInFlightRef = useRef(false);
+  const editorUnmountedRef = useRef(false);
   const envelopeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const envelopeRetryCountRef = useRef(0);
 
@@ -554,6 +579,35 @@ export const EnvelopeEditorProvider = ({
     };
   };
 
+  /**
+   * Solid Ten Sign: apply a (partial) change to the editor's copy of the envelope. A partial change
+   * (e.g. only the title) must not blank the access rules or the email settings in that copy; the
+   * settings dialog reads that copy and would save it back.
+   */
+  const applyEnvelopeUpdateLocally = (prev: TEditorEnvelope, { data, meta }: UpdateEnvelopePayload): TEditorEnvelope => {
+    const hasAuthUpdate = !!data && ('globalAccessAuth' in data || 'globalActionAuth' in data);
+    const hasEmailSettingsUpdate = !!meta && 'emailSettings' in meta;
+
+    return {
+      ...prev,
+      ...data,
+      authOptions: hasAuthUpdate
+        ? {
+            globalAccessAuth: data?.globalAccessAuth || [],
+            globalActionAuth: data?.globalActionAuth || [],
+          }
+        : prev.authOptions,
+      documentMeta: {
+        ...prev.documentMeta,
+        ...meta,
+        emailSettings: hasEmailSettingsUpdate
+          ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+            ((meta?.emailSettings || null) as unknown as TDocumentEmailSettings | null)
+          : prev.documentMeta.emailSettings,
+      },
+    } as TEditorEnvelope;
+  };
+
   const clearEnvelopeRetry = () => {
     if (envelopeRetryTimerRef.current) {
       clearTimeout(envelopeRetryTimerRef.current);
@@ -571,6 +625,8 @@ export const EnvelopeEditorProvider = ({
       return;
     }
 
+    envelopeSaveInFlightRef.current = true;
+
     try {
       const response = !isEmbedded
         ? await updateEnvelopeMutation.mutateAsync({
@@ -580,30 +636,7 @@ export const EnvelopeEditorProvider = ({
           })
         : {};
 
-      // Solid Ten Sign: a partial save (e.g. only the title) must not blank the access rules or the
-      // email settings in the editor's copy; the settings dialog reads that copy and would save it back.
-      const hasAuthUpdate = !!data && ('globalAccessAuth' in data || 'globalActionAuth' in data);
-      const hasEmailSettingsUpdate = !!meta && 'emailSettings' in meta;
-
-      setEnvelope((prev) => ({
-        ...prev,
-        ...data,
-        authOptions: hasAuthUpdate
-          ? {
-              globalAccessAuth: data?.globalAccessAuth || [],
-              globalActionAuth: data?.globalActionAuth || [],
-            }
-          : prev.authOptions,
-        ...response,
-        documentMeta: {
-          ...prev.documentMeta,
-          ...meta,
-          emailSettings: hasEmailSettingsUpdate
-            ? // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-              ((meta?.emailSettings || null) as unknown as TDocumentEmailSettings | null)
-            : prev.documentMeta.emailSettings,
-        },
-      }));
+      setEnvelope((prev) => ({ ...applyEnvelopeUpdateLocally(prev, { data, meta }), ...response }));
 
       envelopeUpdateFailedRef.current = false;
       envelopeRetryCountRef.current = 0;
@@ -616,6 +649,13 @@ export const EnvelopeEditorProvider = ({
         location: 'autosave_meta',
         envelopeId: envelope.id,
       });
+
+      // Solid Ten Sign: the editor is closed (it sent its last try on the way out). A closed editor
+      // must not keep retrying in the background: it would later write this older change over a
+      // newer one made elsewhere.
+      if (editorUnmountedRef.current) {
+        return;
+      }
 
       // Solid Ten Sign: keep the failed change; a newer change made meanwhile wins over it.
       pendingEnvelopeUpdateRef.current = mergeEnvelopeUpdates({ data, meta }, pendingEnvelopeUpdateRef.current);
@@ -645,6 +685,8 @@ export const EnvelopeEditorProvider = ({
           duration: 7500,
         });
       }
+    } finally {
+      envelopeSaveInFlightRef.current = false;
     }
   }, 1000);
 
@@ -673,7 +715,7 @@ export const EnvelopeEditorProvider = ({
     await flushUpdateEnvelope();
 
     if (envelopeUpdateFailedRef.current) {
-      throw new Error('The envelope update could not be saved');
+      throw new Error(ENVELOPE_UPDATE_NOT_SAVED_YET);
     }
   };
 
@@ -686,11 +728,27 @@ export const EnvelopeEditorProvider = ({
       }
     };
 
+    // React may mount, unmount and mount again (development); the editor is open again here.
+    editorUnmountedRef.current = false;
+
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       clearEnvelopeRetry();
+      editorUnmountedRef.current = true;
+
+      // Solid Ten Sign: the editor is closing (e.g. a link inside the app) with a change still
+      // waiting for its retry. Send it once more; nobody is left to show the result.
+      const pending = pendingEnvelopeUpdateRef.current;
+
+      if (pending && !isEmbedded && (pending.data || pending.meta)) {
+        pendingEnvelopeUpdateRef.current = null;
+
+        void updateEnvelopeMutation
+          .mutateAsync({ envelopeId: getEnvelope().id, data: pending.data, meta: pending.meta })
+          .catch((err) => console.error(err));
+      }
     };
   }, []);
 
@@ -734,6 +792,14 @@ export const EnvelopeEditorProvider = ({
    *
    * Overrides everything.
    */
+  // Solid Ten Sign: only a title or settings change is kept and retried, so only that counts as
+  // "not saved yet". A failed recipient, field or content save is not retried: the resync replaces
+  // it with the stored copy (and clears its flag), so the screen shows what is really stored.
+  const hasUnsavedChanges = () =>
+    saverErrorsRef.current.envelope || pendingEnvelopeUpdateRef.current !== null || envelopeSaveInFlightRef.current;
+
+  const hasFailedChanges = () => saverErrorsRef.current.envelope;
+
   const syncEnvelope = async () => {
     await flushAutosave();
 
@@ -744,16 +810,46 @@ export const EnvelopeEditorProvider = ({
 
     const fetchedEnvelopeData = await reloadEnvelope();
 
+    // Solid Ten Sign: a failed reload keeps the last data in the query. Applying it would put an old
+    // copy on screen; keep the editor as it is and let the caller say the server is not reachable.
+    if (fetchedEnvelopeData.isError) {
+      throw new Error(ENVELOPE_RELOAD_FAILED);
+    }
+
     if (fetchedEnvelopeData.data) {
-      setEnvelope(fetchedEnvelopeData.data);
+      // Solid Ten Sign: a change still waiting for its retry stays on screen; the stored copy
+      // must not hide it (the user would think it was undone, and send with the old values).
+      const pending = pendingEnvelopeUpdateRef.current;
+      const nextEnvelope = pending
+        ? applyEnvelopeUpdateLocally(fetchedEnvelopeData.data, pending)
+        : fetchedEnvelopeData.data;
+
+      setEnvelope(nextEnvelope);
 
       editorRecipients.resetForm({
-        recipients: fetchedEnvelopeData.data.recipients,
-        documentMeta: fetchedEnvelopeData.data.documentMeta,
+        recipients: nextEnvelope.recipients,
+        documentMeta: nextEnvelope.documentMeta,
       });
 
-      editorFields.resetForm(fetchedEnvelopeData.data.fields);
-      editorContents.resetForm(fetchedEnvelopeData.data.contents);
+      editorFields.resetForm(nextEnvelope.fields);
+      editorContents.resetForm(nextEnvelope.contents);
+
+      // The recipient, field and content forms now show the stored copy, so their failed saves are over.
+      // Say so: a correction (e.g. a signer's email address) that could not be saved is now undone.
+      const undone = (['recipients', 'fields', 'contents'] as const).filter((saver) => saverErrorsRef.current[saver]);
+
+      setSaverError('recipients', false);
+      setSaverError('fields', false);
+      setSaverError('contents', false);
+
+      if (undone.length > 0) {
+        toast({
+          title: t`A change was not saved`,
+          description: t`A change to the recipients or fields could not be saved and was undone. Check the recipients and fields before you send.`,
+          variant: 'destructive',
+          duration: 15000,
+        });
+      }
     }
   };
 
@@ -868,6 +964,9 @@ export const EnvelopeEditorProvider = ({
         isPlacingItem,
         setIsPlacingItem,
         autosaveError,
+        hasUnsavedChanges,
+        hasFailedChanges,
+        envelopeSaveFailed: saverErrors.envelope,
         flushAutosave,
         isAutosaving,
         relativePath,

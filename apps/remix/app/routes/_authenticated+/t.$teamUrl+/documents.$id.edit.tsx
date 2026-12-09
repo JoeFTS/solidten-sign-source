@@ -24,7 +24,6 @@ export default function EnvelopeEditorPage({ params }: Route.ComponentProps) {
   const {
     data: envelope,
     isLoading: isLoadingEnvelope,
-    isError: isErrorEnvelope,
   } = trpc.envelope.editor.get.useQuery(
     {
       envelopeId: params.id,
@@ -73,7 +72,10 @@ export default function EnvelopeEditorPage({ params }: Route.ComponentProps) {
     );
   }
 
-  if (isErrorEnvelope || !envelope) {
+  // Solid Ten Sign: the open editor reloads this same query (the Send dialog's resync). When that
+  // reload fails during an outage, the envelope loaded before is still here: keep the editor (and its
+  // unsaved changes) on screen instead of replacing it with "404 Not found".
+  if (!envelope) {
     return (
       <GenericErrorLayout
         errorCode={404}
