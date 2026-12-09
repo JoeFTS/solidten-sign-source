@@ -292,10 +292,7 @@ test.describe('autosave edge cases', () => {
   });
 
   test('after a failed save, the next save also carries the failed change', async ({ page }) => {
-    // Known gap (test-autosave report, also on 2bb0cd642): a failed save is not retried, and the next
-    // save carries only the newer change. Remove this line when the gap is closed.
-    test.fail();
-
+    // Fixed in 9ec93e609: the failed change is kept and rides with the next save (retries are in autosave-retry.spec.ts).
     const draft = await openDraftInEditor(page);
 
     let failNext = true;

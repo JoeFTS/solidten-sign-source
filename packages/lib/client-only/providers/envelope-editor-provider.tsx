@@ -18,7 +18,16 @@ import { useToast } from '@documenso/ui/primitives/use-toast';
 import { useLingui } from '@lingui/react/macro';
 import { EnvelopeType, Prisma, ReadStatus, SendStatus, SigningStatus } from '@prisma/client';
 import type React from 'react';
-import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useSearchParams } from 'react-router';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { TDocumentEmailSettings } from '../../types/document-email';
@@ -170,7 +179,20 @@ export const EnvelopeEditorProvider = ({
 
   const envelope = useSyncExternalStore(subscribeToEnvelopeStore, getEnvelope, getEnvelope);
 
-  const [autosaveError, setAutosaveError] = useState<boolean>(false);
+  // Solid Ten Sign: one error flag per autosave. A later successful save of something else (e.g. a field)
+  // used to clear the banner while a failed title or settings change was still unsaved.
+  const [saverErrors, setSaverErrors] = useState<Record<'recipients' | 'fields' | 'contents' | 'envelope', boolean>>({
+    recipients: false,
+    fields: false,
+    contents: false,
+    envelope: false,
+  });
+
+  const setSaverError = useCallback((saver: 'recipients' | 'fields' | 'contents' | 'envelope', failed: boolean) => {
+    setSaverErrors((prev) => (prev[saver] === failed ? prev : { ...prev, [saver]: failed }));
+  }, []);
+
+  const autosaveError = Object.values(saverErrors).some(Boolean);
 
   const [isPlacingItem, setIsPlacingItem] = useState(false);
 
@@ -314,7 +336,7 @@ export const EnvelopeEditorProvider = ({
       // Reset the local fields to ensure deleted recipient fields are removed.
       editorFields.resetForm(getEnvelope().fields);
 
-      setAutosaveError(false);
+      setSaverError('recipients', false);
     } catch (err) {
       console.error(err);
 
@@ -324,7 +346,7 @@ export const EnvelopeEditorProvider = ({
         envelopeId: envelope.id,
       });
 
-      setAutosaveError(true);
+      setSaverError('recipients', true);
 
       toast({
         title: t`Save failed`,
@@ -372,7 +394,7 @@ export const EnvelopeEditorProvider = ({
         fields,
       }));
 
-      setAutosaveError(false);
+      setSaverError('fields', false);
 
       // Insert the IDs into the local fields.
       fields.forEach((field) => {
@@ -400,7 +422,7 @@ export const EnvelopeEditorProvider = ({
 
       if (appError.code === AppErrorCode.MISSING_SIGNATURE_FIELD && appError.message) {
         editorFields.resetForm(getEnvelope().fields);
-        setAutosaveError(false);
+        setSaverError('fields', false);
 
         toast({
           title: t`Not saved`,
@@ -412,7 +434,7 @@ export const EnvelopeEditorProvider = ({
         return;
       }
 
-      setAutosaveError(true);
+      setSaverError('fields', true);
 
       toast({
         title: t`Save failed`,
@@ -460,7 +482,7 @@ export const EnvelopeEditorProvider = ({
         contents,
       }));
 
-      setAutosaveError(false);
+      setSaverError('contents', false);
 
       contents.forEach((content) => {
         const localContent = localContents.find((localContent) => localContent.formId === content.formId);
@@ -484,7 +506,7 @@ export const EnvelopeEditorProvider = ({
         envelopeId: envelope.id,
       });
 
-      setAutosaveError(true);
+      setSaverError('contents', true);
 
       toast({
         title: t`Save failed`,
@@ -500,6 +522,45 @@ export const EnvelopeEditorProvider = ({
    *
    * Will set the local envelope after the update is complete.
    */
+  /**
+   * Solid Ten Sign: callers send partial changes (only the title, only the signing order, ...).
+   * The autosave keeps one pending save, so two changes within the debounce used to replace each
+   * other and the first was never stored. Changes are now merged here, and the merged change is
+   * taken when the save is sent, so every change made before the send is in it.
+   *
+   * A change whose save fails is put back (under any newer change) and retried, with a growing
+   * wait, until it is stored or the next change carries it. It is never dropped.
+   */
+  const pendingEnvelopeUpdateRef = useRef<UpdateEnvelopePayload | null>(null);
+  const envelopeUpdateFailedRef = useRef(false);
+  const envelopeRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const envelopeRetryCountRef = useRef(0);
+
+  const mergeEnvelopeUpdates = (
+    older: UpdateEnvelopePayload | null,
+    newer: UpdateEnvelopePayload | null,
+  ): UpdateEnvelopePayload | null => {
+    if (!older) {
+      return newer;
+    }
+
+    if (!newer) {
+      return older;
+    }
+
+    return {
+      data: older.data || newer.data ? { ...older.data, ...newer.data } : undefined,
+      meta: older.meta || newer.meta ? { ...older.meta, ...newer.meta } : undefined,
+    };
+  };
+
+  const clearEnvelopeRetry = () => {
+    if (envelopeRetryTimerRef.current) {
+      clearTimeout(envelopeRetryTimerRef.current);
+      envelopeRetryTimerRef.current = null;
+    }
+  };
+
   const {
     triggerSave: updateEnvelopeDebounced,
     flush: flushUpdateEnvelope,
@@ -544,7 +605,9 @@ export const EnvelopeEditorProvider = ({
         },
       }));
 
-      setAutosaveError(false);
+      envelopeUpdateFailedRef.current = false;
+      envelopeRetryCountRef.current = 0;
+      setSaverError('envelope', false);
     } catch (err) {
       console.error(err);
 
@@ -554,34 +617,44 @@ export const EnvelopeEditorProvider = ({
         envelopeId: envelope.id,
       });
 
-      setAutosaveError(true);
+      // Solid Ten Sign: keep the failed change; a newer change made meanwhile wins over it.
+      pendingEnvelopeUpdateRef.current = mergeEnvelopeUpdates({ data, meta }, pendingEnvelopeUpdateRef.current);
 
-      toast({
-        title: t`Save failed`,
-        description: t`We encountered an error while attempting to save your changes. Your changes cannot be saved at this time.`,
-        variant: 'destructive',
-        duration: 7500,
-      });
+      const isFirstFailure = !envelopeUpdateFailedRef.current;
+      envelopeUpdateFailedRef.current = true;
+      setSaverError('envelope', true);
+
+      // Retry after 5, 10, 20, then every 30 seconds. Not from inside this save: the autosave
+      // would pick the change up again at once and loop while the server is unreachable.
+      clearEnvelopeRetry();
+      const wait = Math.min(5_000 * 2 ** envelopeRetryCountRef.current, 30_000);
+      envelopeRetryCountRef.current += 1;
+      envelopeRetryTimerRef.current = setTimeout(() => {
+        envelopeRetryTimerRef.current = null;
+
+        if (pendingEnvelopeUpdateRef.current) {
+          queueEnvelopeUpdate(null);
+        }
+      }, wait);
+
+      if (isFirstFailure) {
+        toast({
+          title: t`Save failed`,
+          description: t`We could not save your last change. We will keep trying. Do not send the document until "Sync failed" is gone.`,
+          variant: 'destructive',
+          duration: 7500,
+        });
+      }
     }
   }, 1000);
 
   /**
-   * Solid Ten Sign: callers send partial changes (only the title, only the signing order, ...).
-   * The autosave keeps one pending save, so two changes within the debounce used to replace each
-   * other and the first was never stored. Changes are now merged here, and the merged change is
-   * taken when the save is sent, so every change made before the send is in it.
+   * Queue a change (or, with null, the change already waiting) for the debounced save.
+   * The merged change is read when the save is sent.
    */
-  const pendingEnvelopeUpdateRef = useRef<UpdateEnvelopePayload | null>(null);
-
-  const queueEnvelopeUpdate = (envelopeUpdates: UpdateEnvelopePayload) => {
-    const pending = pendingEnvelopeUpdateRef.current;
-
-    pendingEnvelopeUpdateRef.current = pending
-      ? {
-          data: pending.data || envelopeUpdates.data ? { ...pending.data, ...envelopeUpdates.data } : undefined,
-          meta: pending.meta || envelopeUpdates.meta ? { ...pending.meta, ...envelopeUpdates.meta } : undefined,
-        }
-      : envelopeUpdates;
+  const queueEnvelopeUpdate = (envelopeUpdates: UpdateEnvelopePayload | null) => {
+    clearEnvelopeRetry();
+    pendingEnvelopeUpdateRef.current = mergeEnvelopeUpdates(pendingEnvelopeUpdateRef.current, envelopeUpdates);
 
     updateEnvelopeDebounced(() => {
       const merged = pendingEnvelopeUpdateRef.current;
@@ -591,10 +664,35 @@ export const EnvelopeEditorProvider = ({
     });
   };
 
+  /**
+   * Save now and wait. Throws when the change could not be stored, so the caller (the settings
+   * dialog) shows an error instead of "Envelope updated". The change stays queued and is retried.
+   */
   const updateEnvelopeAsync = async (envelopeUpdates: UpdateEnvelopePayload) => {
     queueEnvelopeUpdate(envelopeUpdates);
     await flushUpdateEnvelope();
+
+    if (envelopeUpdateFailedRef.current) {
+      throw new Error('The envelope update could not be saved');
+    }
   };
+
+  // Solid Ten Sign: ask before the tab closes while a failed change is still unsaved.
+  useEffect(() => {
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (envelopeUpdateFailedRef.current && pendingEnvelopeUpdateRef.current) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      clearEnvelopeRetry();
+    };
+  }, []);
 
   /**
    * Updates the local envelope and debounces the update to the server.
@@ -727,6 +825,11 @@ export const EnvelopeEditorProvider = ({
   };
 
   const flushAutosave = async (): Promise<TEditorEnvelope> => {
+    // Solid Ten Sign: a failed change waiting for its retry is sent now, not left behind.
+    if (pendingEnvelopeUpdateRef.current) {
+      queueEnvelopeUpdate(null);
+    }
+
     await Promise.all([flushSetFields(), flushSetContents(), flushSetRecipients(), flushUpdateEnvelope()]);
 
     // Flush all registered external flushes (e.g., upload page's debounced item updates).
