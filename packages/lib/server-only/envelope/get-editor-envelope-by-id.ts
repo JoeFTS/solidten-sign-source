@@ -4,6 +4,7 @@ import type { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { repairStoredTimeZone } from '../../utils/time-zone';
 
 export type GetEditorEnvelopeByIdOptions = {
   id: EnvelopeIdOptions;
@@ -95,6 +96,12 @@ export const getEditorEnvelopeById = async ({ id, userId, teamId, type }: GetEdi
 
   return {
     ...envelope,
+    // Solid Ten Sign: the editors (app and embedded) show and save this zone. The server decides
+    // validity, so a zone stored before zones were validated reaches them as Etc/UTC (the zone its
+    // stamps use), and a valid one in its canonical spelling. The browser never checks it.
+    documentMeta: envelope.documentMeta
+      ? { ...envelope.documentMeta, timezone: repairStoredTimeZone(envelope.documentMeta.timezone) }
+      : envelope.documentMeta,
     attachments: envelope.envelopeAttachments,
     user: {
       id: envelope.user.id,

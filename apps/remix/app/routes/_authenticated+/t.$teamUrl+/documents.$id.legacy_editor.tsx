@@ -4,6 +4,7 @@ import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { logDocumentAccess } from '@documenso/lib/utils/logger';
 import { canAccessTeamDocument, formatDocumentsPath } from '@documenso/lib/utils/teams';
+import { findInvalidStoredTimeZone } from '@documenso/lib/utils/time-zone';
 import { Plural, Trans } from '@lingui/react/macro';
 import { ChevronLeft, Users2 } from 'lucide-react';
 import { Link, redirect } from 'react-router';
@@ -77,11 +78,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       folder: null,
     },
     documentRootPath,
+    // Solid Ten Sign: the server decides whether the stored zone is valid; the settings step shows
+    // Etc/UTC for this value instead of checking it in the browser.
+    invalidStoredTimeZone: findInvalidStoredTimeZone(document.documentMeta?.timezone),
   });
 }
 
 export default function DocumentEditPage() {
-  const { document, documentRootPath } = useSuperLoaderData<typeof loader>();
+  const { document, documentRootPath, invalidStoredTimeZone } = useSuperLoaderData<typeof loader>();
 
   const { recipients } = document;
 
@@ -125,7 +129,12 @@ export default function DocumentEditPage() {
         </div>
       </div>
 
-      <DocumentEditForm className="mt-6" initialDocument={document} documentRootPath={documentRootPath} />
+      <DocumentEditForm
+        className="mt-6"
+        initialDocument={document}
+        documentRootPath={documentRootPath}
+        invalidStoredTimeZone={invalidStoredTimeZone}
+      />
     </div>
   );
 }

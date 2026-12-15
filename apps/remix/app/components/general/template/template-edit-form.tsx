@@ -30,13 +30,20 @@ import { useCspNonce } from '~/utils/nonce';
 export type TemplateEditFormProps = {
   className?: string;
   initialTemplate: TTemplate;
+  /** Solid Ten Sign: the stored zone the server found not valid when the page loaded. */
+  invalidStoredTimeZone?: string | null;
   templateRootPath: string;
 };
 
 type EditTemplateStep = 'settings' | 'signers' | 'fields';
 const EditTemplateSteps: EditTemplateStep[] = ['settings', 'signers', 'fields'];
 
-export const TemplateEditForm = ({ initialTemplate, className, templateRootPath }: TemplateEditFormProps) => {
+export const TemplateEditForm = ({
+  initialTemplate,
+  className,
+  templateRootPath,
+  invalidStoredTimeZone,
+}: TemplateEditFormProps) => {
   const { _ } = useLingui();
   const { toast } = useToast();
   const cspNonce = useCspNonce();
@@ -321,6 +328,7 @@ export const TemplateEditForm = ({ initialTemplate, className, templateRootPath 
             <AddTemplateSettingsFormPartial
               key={recipients.length}
               template={template}
+              invalidStoredTimeZone={invalidStoredTimeZone}
               currentTeamMemberRole={team.currentTeamRole}
               documentFlow={documentFlow.settings}
               recipients={recipients}

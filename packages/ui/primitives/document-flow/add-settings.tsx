@@ -8,6 +8,7 @@ import type { TDocument } from '@documenso/lib/types/document';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { extractTeamSignatureSettings } from '@documenso/lib/utils/teams';
+import { readBrowserTimeZone, toTimeZoneFormValue } from '@documenso/lib/utils/time-zone';
 import {
   DocumentGlobalAuthAccessSelect,
   DocumentGlobalAuthAccessTooltip,
@@ -66,6 +67,8 @@ export type AddSettingsFormProps = {
   fields: Field[];
   isDocumentPdfLoaded: boolean;
   document: TDocument;
+  /** Solid Ten Sign: the stored zone the server found not valid when the page loaded. */
+  invalidStoredTimeZone?: string | null;
   currentTeamMemberRole?: TeamMemberRole;
   onSubmit: (_data: TAddSettingsFormSchema) => void;
   onAutoSave: (_data: TAddSettingsFormSchema) => Promise<void>;
@@ -77,6 +80,7 @@ export const AddSettingsFormPartial = ({
   fields,
   isDocumentPdfLoaded,
   document,
+  invalidStoredTimeZone,
   currentTeamMemberRole,
   onSubmit,
   onAutoSave,
@@ -99,8 +103,9 @@ export const AddSettingsFormPartial = ({
       globalActionAuth: documentAuthOption?.globalActionAuth || [],
 
       meta: {
-        timezone:
-          TIME_ZONES.find((timezone) => timezone === document.documentMeta?.timezone) ?? DEFAULT_DOCUMENT_TIME_ZONE,
+        // Solid Ten Sign: the server found whether the stored zone is valid; one that is not is shown
+        // as Etc/UTC. A valid zone is kept in its canonical spelling, also when it is not in the list.
+        timezone: toTimeZoneFormValue(document.documentMeta?.timezone, invalidStoredTimeZone),
         dateFormat:
           DATE_FORMATS.find((format) => format.value === document.documentMeta?.dateFormat)?.value ??
           DEFAULT_DOCUMENT_DATE_FORMAT,
@@ -135,7 +140,7 @@ export const AddSettingsFormPartial = ({
   // when the document is signed.
   useEffect(() => {
     if (!form.formState.touchedFields.meta?.timezone && !documentHasBeenSent && !document.documentMeta?.timezone) {
-      form.setValue('meta.timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+      form.setValue('meta.timezone', readBrowserTimeZone() ?? DEFAULT_DOCUMENT_TIME_ZONE);
     }
   }, [
     documentHasBeenSent,

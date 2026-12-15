@@ -3,8 +3,9 @@ import { DocumentSignatureType } from '@documenso/lib/constants/document';
 import { SUPPORTED_LANGUAGE_CODES } from '@documenso/lib/constants/i18n';
 import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { ZDocumentAccessAuthTypesSchema, ZDocumentActionAuthTypesSchema } from '@documenso/lib/types/document-auth';
-import { ZDocumentMetaDateFormatSchema, ZDocumentMetaTimezoneSchema } from '@documenso/lib/types/document-meta';
+import { ZDocumentMetaDateFormatSchema } from '@documenso/lib/types/document-meta';
 import { isHttpUrl } from '@documenso/lib/utils/is-http-url';
+import { ZTimeZoneFormValueSchema } from '@documenso/lib/utils/time-zone';
 import { msg } from '@lingui/core/macro';
 import { DocumentVisibility } from '@prisma/client';
 import { z } from 'zod';
@@ -20,7 +21,8 @@ export const ZAddSettingsFormSchema = z.object({
     .default([]),
   globalActionAuth: z.array(ZDocumentActionAuthTypesSchema),
   meta: z.object({
-    timezone: ZDocumentMetaTimezoneSchema.optional().default(DEFAULT_DOCUMENT_TIME_ZONE),
+    // Solid Ten Sign: characters only in the browser; the server decides validity on save.
+    timezone: ZTimeZoneFormValueSchema.optional().default(DEFAULT_DOCUMENT_TIME_ZONE),
     dateFormat: ZDocumentMetaDateFormatSchema.optional().default(DEFAULT_DOCUMENT_DATE_FORMAT),
     redirectUrl: z
       .string()

@@ -11,6 +11,7 @@ import { type TDocumentMetaDateFormat, ZDocumentMetaDateFormatSchema } from '@do
 import { generateDefaultOrganisationSettings, isPersonalLayout } from '@documenso/lib/utils/organisations';
 import { recipientAbbreviation } from '@documenso/lib/utils/recipient-formatter';
 import { extractTeamSignatureSettings, generateDefaultTeamSettings } from '@documenso/lib/utils/teams';
+import { isTimeZoneValidationError, ZTimeZoneFormValueSchema } from '@documenso/lib/utils/time-zone';
 import { DocumentSignatureSettingsTooltip } from '@documenso/ui/components/document/document-signature-settings-tooltip';
 import { RecipientRoleSelect } from '@documenso/ui/components/recipient/recipient-role-select';
 import { AvatarWithText } from '@documenso/ui/primitives/avatar';
@@ -23,6 +24,7 @@ import { msg, t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { DocumentVisibility, type RecipientRole, type TeamGlobalSettings } from '@prisma/client';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { DocumentPreferencesResetDialog } from '~/components/dialogs/document-preferences-reset-dialog';
@@ -61,10 +63,28 @@ type SettingsSubset = Pick<
 >;
 
 export type DocumentPreferencesFormProps = {
+  /**
+   * The settings as the server sent them. Solid Ten Sign: the server already repaired the default
+   * zone (a stored zone that is not valid arrives as Etc/UTC); the browser does not check it.
+   */
   settings: SettingsSubset;
+  /** The stored default zone when the server found it not valid, for the note under the field. */
+  invalidStoredTimeZone?: string | null;
+  /** The organisation's stored default zone when a team inherits it and it is not valid. */
+  inheritedInvalidStoredTimeZone?: string | null;
   canInherit: boolean;
   onFormSubmit: (data: TDocumentPreferencesFormSchema) => Promise<void>;
 };
+
+/** Field error for a default zone that is not valid (client check and server refusal). */
+const INVALID_TIME_ZONE_FIELD_MESSAGE = 'This time zone is not valid. Choose a time zone from the list.';
+
+/**
+ * Solid Ten Sign: the server sent the default zone repaired (null when not set, Etc/UTC when the
+ * stored value is not valid, else the canonical spelling). A blank value is shown as not set.
+ */
+const getStoredTimeZoneFormValue = (stored: string | null): string | null =>
+  stored === null || stored.trim() === '' ? null : stored;
 
 const getDocumentPreferencesFormValues = (settings: SettingsSubset): TDocumentPreferencesFormSchema => {
   const parsedDocumentDateFormat = ZDocumentMetaDateFormatSchema.safeParse(settings.documentDateFormat);
@@ -72,7 +92,7 @@ const getDocumentPreferencesFormValues = (settings: SettingsSubset): TDocumentPr
   return {
     documentVisibility: settings.documentVisibility,
     documentLanguage: isValidLanguageCode(settings.documentLanguage) ? settings.documentLanguage : null,
-    documentTimezone: settings.documentTimezone,
+    documentTimezone: getStoredTimeZoneFormValue(settings.documentTimezone),
     documentDateFormat: parsedDocumentDateFormat.success ? parsedDocumentDateFormat.data : null,
     signatureTypes: extractTeamSignatureSettings({ ...settings }),
     defaultRecipients: settings.defaultRecipients ? ZDefaultRecipientsSchema.parse(settings.defaultRecipients) : null,
@@ -81,7 +101,13 @@ const getDocumentPreferencesFormValues = (settings: SettingsSubset): TDocumentPr
   };
 };
 
-export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: DocumentPreferencesFormProps) => {
+export const DocumentPreferencesForm = ({
+  settings,
+  invalidStoredTimeZone: invalidStoredTimeZoneFromServer = null,
+  inheritedInvalidStoredTimeZone = null,
+  onFormSubmit,
+  canInherit,
+}: DocumentPreferencesFormProps) => {
   const { _ } = useLingui();
   const { organisations } = useSession();
   const currentOrganisation = useCurrentOrganisation();
@@ -94,7 +120,8 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
   const ZDocumentPreferencesFormSchema = z.object({
     documentVisibility: z.nativeEnum(DocumentVisibility).nullable(),
     documentLanguage: z.enum(SUPPORTED_LANGUAGE_CODES).nullable(),
-    documentTimezone: z.string().nullable(),
+    // Solid Ten Sign: characters only. The server decides validity when the form is saved.
+    documentTimezone: ZTimeZoneFormValueSchema.nullable(),
     documentDateFormat: ZDocumentMetaDateFormatSchema.nullable(),
     signatureTypes: z.array(z.nativeEnum(DocumentSignatureType)).min(canInherit ? 0 : 1, {
       message: msg`At least one signature type must be enabled`.id,
@@ -105,6 +132,8 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
   });
 
   const defaultValues = getDocumentPreferencesFormValues(settings);
+  // Shown until a save succeeds (the page does not reload the settings after a save).
+  const [invalidStoredTimeZone, setInvalidStoredTimeZone] = useState(invalidStoredTimeZoneFromServer);
   const defaultSettings = canInherit ? generateDefaultTeamSettings() : generateDefaultOrganisationSettings();
   const baseResetValues = getDocumentPreferencesFormValues(defaultSettings);
   const resetValues = {
@@ -129,18 +158,28 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
   const handleResetToDefaults = async () => {
     await onFormSubmit(resetValues);
     form.reset(resetValues);
+    setInvalidStoredTimeZone(null);
   };
 
   const handleFormSubmit = form.handleSubmit(async (data) => {
     try {
       await onFormSubmit(data);
-    } catch {
+    } catch (err) {
       // The page handler surfaces its own error toast. Keep the form dirty so
       // the save bar stays visible and the user can retry.
+      // Solid Ten Sign: a refused zone is shown on the zone field.
+      if (isTimeZoneValidationError(err)) {
+        form.setError('documentTimezone', {
+          type: 'server',
+          message: INVALID_TIME_ZONE_FIELD_MESSAGE,
+        });
+      }
+
       return;
     }
 
     form.reset(data);
+    setInvalidStoredTimeZone(null);
   });
 
   return (
@@ -308,6 +347,24 @@ export const DocumentPreferencesForm = ({ settings, onFormSubmit, canInherit }: 
                     testId="document-timezone-trigger"
                   />
                 </FormControl>
+
+                {invalidStoredTimeZone !== null && (
+                  <FormDescription data-testid="document-timezone-invalid-stored">
+                    <Trans>
+                      The saved time zone "{invalidStoredTimeZone}" is not valid, so documents use Etc/UTC. Choose a
+                      time zone and save to replace it.
+                    </Trans>
+                  </FormDescription>
+                )}
+
+                {invalidStoredTimeZone === null && inheritedInvalidStoredTimeZone !== null && field.value === null && (
+                  <FormDescription data-testid="document-timezone-inherited-invalid">
+                    <Trans>
+                      The organisation's default time zone "{inheritedInvalidStoredTimeZone}" is not valid, so documents
+                      use Etc/UTC. Choose a time zone here, or fix it in the organisation settings.
+                    </Trans>
+                  </FormDescription>
+                )}
 
                 <FormMessage />
               </InheritableField>

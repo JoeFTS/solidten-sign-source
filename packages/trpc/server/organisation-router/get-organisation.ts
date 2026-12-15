@@ -1,4 +1,5 @@
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
+import { findInvalidStoredTimeZone, repairStoredDefaultTimeZone } from '@documenso/lib/utils/time-zone';
 import { prisma } from '@documenso/prisma';
 
 import { authenticatedProcedure } from '../trpc';
@@ -17,10 +18,23 @@ export const getOrganisationRoute = authenticatedProcedure
       },
     });
 
-    return await getOrganisation({
+    const organisation = await getOrganisation({
       userId: ctx.user.id,
       organisationReference,
     });
+
+    // Solid Ten Sign: the server decides whether the stored default zone is valid. The settings
+    // form gets the repaired zone and the note text; the browser never checks the zone itself.
+    const storedTimeZone = organisation.organisationGlobalSettings.documentTimezone;
+
+    return {
+      ...organisation,
+      organisationGlobalSettings: {
+        ...organisation.organisationGlobalSettings,
+        documentTimezone: repairStoredDefaultTimeZone(storedTimeZone),
+      },
+      documentTimezoneInvalidStored: findInvalidStoredTimeZone(storedTimeZone),
+    };
   });
 
 type GetOrganisationOptions = {

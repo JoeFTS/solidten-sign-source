@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  canonicalizeTimeZone,
-  describeTimeZone,
-  formatStampWithZone,
-  resolveDocumentTimeZone,
-  sanitizeTimeZone,
-} from './solidten-time';
+import { formatStampWithZone } from './solidten-time';
+
+// The zone helpers (spelling, validity, display) are tested in time-zone.test.ts.
 
 // 2026-12-14 23:51:22 UTC = 03:51:22 PM PST the same day.
 const winter = new Date('2026-12-14T23:51:22.000Z');
@@ -93,101 +89,5 @@ describe('formatStampWithZone (short)', () => {
       }),
     ).toBe('12/14/2026, 5:10 PM PST (12/15/2026 01:10 UTC)');
     expect(formatStampWithZone(winter, { style: 'short' })).toBe('12/14/2026, 11:51 PM UTC');
-  });
-});
-
-describe('sanitizeTimeZone', () => {
-  it('accepts real IANA zones', () => {
-    expect(sanitizeTimeZone('America/Los_Angeles')).toBe('America/Los_Angeles');
-    expect(sanitizeTimeZone('Europe/Berlin')).toBe('Europe/Berlin');
-    expect(sanitizeTimeZone('America/Argentina/Buenos_Aires')).toBe('America/Argentina/Buenos_Aires');
-    expect(sanitizeTimeZone('Etc/GMT+5')).toBe('Etc/GMT+5');
-    expect(sanitizeTimeZone('UTC')).toBe('UTC');
-    expect(sanitizeTimeZone('  Asia/Tokyo  ')).toBe('Asia/Tokyo');
-  });
-
-  it('refuses junk', () => {
-    expect(sanitizeTimeZone(undefined)).toBeNull();
-    expect(sanitizeTimeZone(null)).toBeNull();
-    expect(sanitizeTimeZone(42)).toBeNull();
-    expect(sanitizeTimeZone({ zone: 'UTC' })).toBeNull();
-    expect(sanitizeTimeZone('')).toBeNull();
-    expect(sanitizeTimeZone('Not/AZone')).toBeNull();
-    expect(sanitizeTimeZone('America/Los_Angeles\nSigned by: someone else')).toBeNull();
-    expect(sanitizeTimeZone('<script>alert(1)</script>')).toBeNull();
-    expect(sanitizeTimeZone('America/Los Angeles')).toBeNull();
-    expect(sanitizeTimeZone('A'.repeat(65))).toBeNull();
-    expect(sanitizeTimeZone(`America/${'X'.repeat(100)}`)).toBeNull();
-    // Fixed offsets are not IANA zone names.
-    expect(sanitizeTimeZone('+05:00')).toBeNull();
-    expect(sanitizeTimeZone('UTC+5')).toBeNull();
-  });
-});
-
-describe('resolveDocumentTimeZone', () => {
-  it('keeps a valid zone (trimmed)', () => {
-    expect(resolveDocumentTimeZone('America/Los_Angeles')).toBe('America/Los_Angeles');
-    expect(resolveDocumentTimeZone('  Asia/Tokyo ')).toBe('Asia/Tokyo');
-  });
-
-  it('falls back to UTC for a missing or invalid zone', () => {
-    for (const value of [null, undefined, '', '   ', 'Not/AZone', 'UTC+3', 'local', 42, '<script>']) {
-      expect(resolveDocumentTimeZone(value), String(value)).toBe('Etc/UTC');
-    }
-  });
-});
-
-describe('canonicalizeTimeZone', () => {
-  it('maps case and old link names to the canonical name', () => {
-    expect(canonicalizeTimeZone('america/new_york')).toBe('America/New_York');
-    expect(canonicalizeTimeZone('US/Eastern')).toBe('America/New_York');
-    expect(canonicalizeTimeZone('asia/kolkata')).toBe('Asia/Kolkata');
-    expect(canonicalizeTimeZone('etc/gmt+5')).toBe('Etc/GMT+5');
-    expect(canonicalizeTimeZone('utc')).toBe('UTC');
-    expect(canonicalizeTimeZone('  America/Chicago  ')).toBe('America/Chicago');
-    expect(canonicalizeTimeZone('Europe/Paris\r\n')).toBe('Europe/Paris');
-  });
-
-  it('keeps canonical names unchanged', () => {
-    for (const zone of [
-      'America/Los_Angeles',
-      'Asia/Kolkata',
-      'America/Argentina/Buenos_Aires',
-      'Europe/Kyiv',
-      'Etc/GMT+5',
-      'Etc/UTC',
-      'UTC',
-      // Valid old names that are not in the app's list keep their name.
-      'Asia/Calcutta',
-      'America/Argentina/ComodRivadavia',
-    ]) {
-      expect(canonicalizeTimeZone(zone)).toBe(zone);
-    }
-  });
-
-  it('still rejects junk', () => {
-    for (const value of [
-      'Not/AZone',
-      'America/New_York\nSigned by someone else',
-      '../../etc/passwd',
-      'x'.repeat(100),
-      7,
-      null,
-    ]) {
-      expect(canonicalizeTimeZone(value)).toBeNull();
-    }
-  });
-});
-
-describe('describeTimeZone', () => {
-  it('adds the real offset to Etc/GMT zones (the POSIX sign is inverted)', () => {
-    expect(describeTimeZone('Etc/GMT+5')).toBe('Etc/GMT+5 (UTC-5)');
-    expect(describeTimeZone('Etc/GMT-14')).toBe('Etc/GMT-14 (UTC+14)');
-  });
-
-  it('leaves other zones unchanged', () => {
-    for (const zone of ['America/New_York', 'Etc/UTC', 'Etc/GMT', 'Etc/GMT+0', 'UTC']) {
-      expect(describeTimeZone(zone)).toBe(zone);
-    }
   });
 });

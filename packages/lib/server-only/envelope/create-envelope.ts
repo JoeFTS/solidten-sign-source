@@ -40,6 +40,7 @@ import { extractDerivedDocumentMeta } from '../../utils/document';
 import { createDocumentAuthOptions, createRecipientAuthOptions } from '../../utils/document-auth';
 import { assertEnvelopeContentSaveWithinLimits } from '../../utils/envelope-content';
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { resolveFirstSetTimeZone } from '../../utils/time-zone';
 import { assertActionAuthAllowed } from '../auth/assert-action-auth-allowed';
 import { assertCallerMayUseDocumentData } from '../document-data/st-document-data-binding';
 import { incrementDocumentId, incrementTemplateId } from '../envelope/increment-id';
@@ -386,7 +387,9 @@ export const createEnvelope = async ({
 
   // userTimezone is last because it's always passed in regardless of the organisation/team settings
   // for uploads from the frontend
-  const timezoneToUse = meta?.timezone || settings.documentTimezone || userTimezone;
+  // Solid Ten Sign: the first zone that is set, checked by the server and stored in its canonical
+  // spelling (a value that is not valid becomes Etc/UTC; the input schemas refuse one from a request).
+  const timezoneToUse = resolveFirstSetTimeZone(meta?.timezone, settings.documentTimezone, userTimezone);
 
   const getValidatedDelegatedOwner = async () => {
     if (!settings.delegateDocumentOwnership || !delegatedDocumentOwner || requestMetadata.source === 'app') {

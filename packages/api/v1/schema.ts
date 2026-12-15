@@ -1,7 +1,7 @@
 import { extendZodWithOpenApi } from '@anatine/zod-openapi';
 import { DATE_FORMATS, DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
 import { SUPPORTED_LANGUAGE_CODES } from '@documenso/lib/constants/i18n';
-import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
+import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { ZUrlSchema } from '@documenso/lib/schemas/common';
 import {
   ZDocumentAccessAuthTypesSchema,
@@ -30,6 +30,19 @@ import {
 import { z } from 'zod';
 
 extendZodWithOpenApi(z);
+
+/**
+ * Solid Ten Sign: the zone field text. The routes accept every name in the bundled zone table
+ * (utils/time-zone.ts), not only the app's list, so this is a string with a description, not an
+ * enum: an enum made generated clients refuse valid zones such as Etc/GMT+5.
+ */
+const TIME_ZONE_OPENAPI = {
+  description:
+    'The time zone of the date: an IANA time zone name, for example Etc/UTC, America/Los_Angeles or Etc/GMT+5. ' +
+    'Letter case is ignored. Old names (Asia/Calcutta, US/Eastern, UTC) are accepted and stored as the current ' +
+    'name (Asia/Kolkata, America/New_York, Etc/UTC). Abbreviations such as PST or BST are refused.',
+  example: 'America/Los_Angeles',
+};
 
 export const ZNoBodyMutationSchema = null;
 
@@ -156,10 +169,7 @@ export const ZCreateDocumentMutationSchema = z.object({
     .object({
       subject: z.string(),
       message: z.string(),
-      timezone: z.string().default(DEFAULT_DOCUMENT_TIME_ZONE).openapi({
-        description: 'The timezone of the date. Must be one of the options listed in the list below.',
-        enum: TIME_ZONES,
-      }),
+      timezone: z.string().default(DEFAULT_DOCUMENT_TIME_ZONE).openapi(TIME_ZONE_OPENAPI),
       dateFormat: z
         .string()
         .default(DEFAULT_DOCUMENT_DATE_FORMAT)
@@ -246,7 +256,7 @@ export const ZCreateDocumentFromTemplateMutationSchema = z.object({
     .object({
       subject: z.string(),
       message: z.string(),
-      timezone: z.string(),
+      timezone: z.string().openapi(TIME_ZONE_OPENAPI),
       dateFormat: z.string(),
       redirectUrl: z.string(),
       signingOrder: z.nativeEnum(DocumentSigningOrder).optional(),
@@ -336,7 +346,7 @@ export const ZGenerateDocumentFromTemplateMutationSchema = z.object({
     .object({
       subject: z.string(),
       message: z.string(),
-      timezone: z.string(),
+      timezone: z.string().openapi(TIME_ZONE_OPENAPI),
       dateFormat: z.string(),
       redirectUrl: ZUrlSchema,
       signingOrder: z.nativeEnum(DocumentSigningOrder),

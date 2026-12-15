@@ -58,6 +58,7 @@ import {
 } from '../../utils/recipients';
 import { sanitizeSingleLineText } from '../../utils/safe-text';
 import { isSignatureImageValue, splitSignatureValue } from '../../utils/split-signature-value';
+import { repairStoredTimeZone } from '../../utils/time-zone';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { loadContentImages } from '../data-content/load-content-images';
 import { sendDocument } from '../document/send-document';
@@ -373,7 +374,18 @@ export const createDocumentFromDirectTemplate = async ({
     strict: false,
   });
 
-  const derivedDocumentMeta = extractDerivedDocumentMeta(settings, directTemplateEnvelope.documentMeta, signatureLevel);
+  // Solid Ten Sign: the template zone is repaired on the server before it is copied (an older zone
+  // that is not valid becomes Etc/UTC; a valid one gets its canonical spelling).
+  const derivedDocumentMeta = extractDerivedDocumentMeta(
+    settings,
+    directTemplateEnvelope.documentMeta
+      ? {
+          ...directTemplateEnvelope.documentMeta,
+          timezone: repairStoredTimeZone(directTemplateEnvelope.documentMeta.timezone),
+        }
+      : directTemplateEnvelope.documentMeta,
+    signatureLevel,
+  );
 
   // The resulting document contains every non-direct template recipient plus the
   // direct recipient that is signing now. A recipientCount of 0 means unlimited.

@@ -57,6 +57,7 @@ import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { findNumberFieldMetaProblem } from '../../utils/number-field-meta-check';
 import { withLinkOnlyFrom } from '../../utils/st-link-only';
 import { buildTeamWhereQuery } from '../../utils/teams';
+import { resolveFirstSetTimeZone } from '../../utils/time-zone';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { assertCallerMayUseDocumentData } from '../document-data/st-document-data-binding';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
@@ -601,7 +602,13 @@ export const createDocumentFromTemplate = async ({
       {
         subject: override?.subject || template.documentMeta?.subject,
         message: override?.message || template.documentMeta?.message,
-        timezone: override?.timezone || template.documentMeta?.timezone,
+        // Solid Ten Sign: the first zone that is set, checked by the server and stored in its
+        // canonical spelling. An older template zone that is not valid becomes Etc/UTC.
+        timezone: resolveFirstSetTimeZone(
+          override?.timezone,
+          template.documentMeta?.timezone,
+          settings.documentTimezone,
+        ),
         dateFormat: override?.dateFormat || template.documentMeta?.dateFormat,
         redirectUrl: override?.redirectUrl || template.documentMeta?.redirectUrl,
         distributionMethod: override?.distributionMethod || template.documentMeta?.distributionMethod,

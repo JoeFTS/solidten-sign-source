@@ -17,7 +17,11 @@ describe('resolveScheduledSendTime', () => {
       now,
     });
 
-    expect(result).toEqual({ ok: true, scheduledAt: new Date('2026-03-02T17:00:00.000Z') });
+    expect(result).toEqual({
+      ok: true,
+      scheduledAt: new Date('2026-03-02T17:00:00.000Z'),
+      timezone: 'America/Los_Angeles',
+    });
   });
 
   it('uses the summer offset after the spring daylight-saving change', () => {
@@ -27,7 +31,11 @@ describe('resolveScheduledSendTime', () => {
       now,
     });
 
-    expect(result).toEqual({ ok: true, scheduledAt: new Date('2026-03-09T16:00:00.000Z') });
+    expect(result).toEqual({
+      ok: true,
+      scheduledAt: new Date('2026-03-09T16:00:00.000Z'),
+      timezone: 'America/Los_Angeles',
+    });
   });
 
   it('refuses a local time that does not exist because clocks jump forward', () => {
@@ -47,7 +55,11 @@ describe('resolveScheduledSendTime', () => {
       now,
     });
 
-    expect(result).toEqual({ ok: true, scheduledAt: new Date('2026-11-01T08:30:00.000Z') });
+    expect(result).toEqual({
+      ok: true,
+      scheduledAt: new Date('2026-11-01T08:30:00.000Z'),
+      timezone: 'America/Los_Angeles',
+    });
   });
 
   it('refuses a time in the past and a time less than a minute ahead', () => {

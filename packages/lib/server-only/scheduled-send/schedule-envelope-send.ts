@@ -119,7 +119,7 @@ export const validateEnvelopeScheduledSend = async ({
     });
   }
 
-  return { envelope, scheduledAt: resolved.scheduledAt };
+  return { envelope, scheduledAt: resolved.scheduledAt, timezone: resolved.timezone };
 };
 
 export const scheduleEnvelopeSend = async ({
@@ -130,7 +130,12 @@ export const scheduleEnvelopeSend = async ({
   timezone,
   requestMetadata,
 }: ScheduleEnvelopeSendOptions) => {
-  const { envelope, scheduledAt } = await validateEnvelopeScheduledSend({
+  // Solid Ten Sign: the zone as checked by the server, in its canonical spelling, is stored.
+  const {
+    envelope,
+    scheduledAt,
+    timezone: checkedTimeZone,
+  } = await validateEnvelopeScheduledSend({
     envelopeId,
     userId,
     teamId,
@@ -160,7 +165,7 @@ export const scheduleEnvelopeSend = async ({
             },
             data: {
               scheduledAt,
-              timezone,
+              timezone: checkedTimeZone,
               userId,
               status: EnvelopeScheduledSendStatus.SCHEDULED,
               claimedAt: null,
@@ -179,7 +184,7 @@ export const scheduleEnvelopeSend = async ({
           data: {
             envelopeId: envelope.id,
             scheduledAt,
-            timezone,
+            timezone: checkedTimeZone,
             userId,
           },
         });
@@ -191,7 +196,7 @@ export const scheduleEnvelopeSend = async ({
         metadata: requestMetadata,
         data: {
           scheduledAt: scheduledAt.toISOString(),
-          timezone,
+          timezone: checkedTimeZone,
           previousScheduledAt:
             existing?.status === EnvelopeScheduledSendStatus.SCHEDULED ? existing.scheduledAt.toISOString() : null,
         },

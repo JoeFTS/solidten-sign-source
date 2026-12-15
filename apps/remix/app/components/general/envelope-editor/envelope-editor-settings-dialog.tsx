@@ -13,17 +13,13 @@ import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/tr
 import { AppError } from '@documenso/lib/errors/app-error';
 import { ZDocumentAccessAuthTypesSchema, ZDocumentActionAuthTypesSchema } from '@documenso/lib/types/document-auth';
 import { DocumentEmailEvents, ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
-import {
-  type TDocumentMetaDateFormat,
-  ZDocumentMetaDateFormatSchema,
-  ZDocumentMetaTimezoneSchema,
-} from '@documenso/lib/types/document-meta';
+import { type TDocumentMetaDateFormat, ZDocumentMetaDateFormatSchema } from '@documenso/lib/types/document-meta';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isHttpUrl } from '@documenso/lib/utils/is-http-url';
 import { isStalePasswordActionAuth } from '@documenso/lib/utils/password-signin-availability';
-import { resolveDocumentTimeZone } from '@documenso/lib/utils/solidten-time';
 import { parseSigningChannel, ZSigningChannelSchema } from '@documenso/lib/utils/sms/channels';
 import { canAccessTeamDocument, DocumentSignatureType, extractTeamSignatureSettings } from '@documenso/lib/utils/teams';
+import { readBrowserTimeZone, ZTimeZoneFormValueSchema } from '@documenso/lib/utils/time-zone';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
 import { DocumentEmailCheckboxes } from '@documenso/ui/components/document/document-email-checkboxes';
@@ -106,7 +102,7 @@ export const ZAddSettingsFormSchema = z.object({
   meta: z.object({
     subject: z.string(),
     message: z.string(),
-    timezone: ZDocumentMetaTimezoneSchema.default(DEFAULT_DOCUMENT_TIME_ZONE),
+    timezone: ZTimeZoneFormValueSchema.default(DEFAULT_DOCUMENT_TIME_ZONE),
     dateFormat: ZDocumentMetaDateFormatSchema.default(DEFAULT_DOCUMENT_DATE_FORMAT),
     distributionMethod: z.nativeEnum(DocumentDistributionMethod).optional().default(DocumentDistributionMethod.EMAIL),
     redirectUrl: z
@@ -206,9 +202,9 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
       meta: {
         subject: envelope.documentMeta.subject ?? '',
         message: envelope.documentMeta.message ?? '',
-        // Solid Ten Sign: a stored zone that is not valid is shown as UTC, the zone its dates use.
-        // Otherwise the (possibly hidden or disabled) zone field would block every save.
-        timezone: resolveDocumentTimeZone(envelope.documentMeta.timezone),
+        // Solid Ten Sign: the server sent this zone already repaired (getEditorEnvelopeById), so it
+        // is shown and saved as it is. The browser does not check it against its own zone data.
+        timezone: envelope.documentMeta.timezone || DEFAULT_DOCUMENT_TIME_ZONE,
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
         dateFormat: (envelope.documentMeta.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT) as TDocumentMetaDateFormat,
         distributionMethod: envelope.documentMeta.distributionMethod || DocumentDistributionMethod.EMAIL,
@@ -342,7 +338,7 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
 
   useEffect(() => {
     if (!form.formState.touchedFields.meta?.timezone && !envelopeHasBeenSent && !envelope.documentMeta.timezone) {
-      form.setValue('meta.timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+      form.setValue('meta.timezone', readBrowserTimeZone() ?? DEFAULT_DOCUMENT_TIME_ZONE);
     }
   }, [
     envelopeHasBeenSent,

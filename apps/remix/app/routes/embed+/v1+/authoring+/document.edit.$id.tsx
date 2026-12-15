@@ -10,6 +10,7 @@ import {
   ZBaseEmbedAuthoringEditSchema,
 } from '@documenso/lib/types/embed-authoring-base-schema';
 import { nanoid } from '@documenso/lib/universal/id';
+import { repairStoredTimeZone } from '@documenso/lib/utils/time-zone';
 import { trpc } from '@documenso/trpc/react';
 import { Stepper } from '@documenso/ui/primitives/stepper';
 import { useToast } from '@documenso/ui/primitives/use-toast';
@@ -73,6 +74,11 @@ export const loader = async ({ request, params }: Route.LoaderArgs) => {
     token,
     document: {
       ...document,
+      // Solid Ten Sign: the server decides whether the stored zone is valid. The embedded form gets
+      // it repaired (Etc/UTC when not valid, else the canonical spelling) and never checks it.
+      documentMeta: document.documentMeta
+        ? { ...document.documentMeta, timezone: repairStoredTimeZone(document.documentMeta.timezone) }
+        : document.documentMeta,
       fields,
     },
   };

@@ -5,7 +5,7 @@ import { DocumentDataType, DocumentStatus, EnvelopeType, SigningStatus } from '@
 import { tsr } from '@ts-rest/serverless/fetch';
 import { match } from 'ts-pattern';
 import '@documenso/lib/constants/time-zones';
-import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
+import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { assertActionAuthAllowed } from '@documenso/lib/server-only/auth/assert-action-auth-allowed';
 import { deleteDocument } from '@documenso/lib/server-only/document/delete-document';
@@ -53,6 +53,7 @@ import { getPresignGetUrl, getPresignPostUrl } from '@documenso/lib/universal/up
 import { isDocumentCompleted } from '@documenso/lib/utils/document';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { mapSecondaryIdToDocumentId, mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import { API_V1_INVALID_TIME_ZONE_MESSAGE, checkTimeZoneInput } from '@documenso/lib/utils/time-zone';
 import { prisma } from '@documenso/prisma';
 import { ApiContractV1 } from './contract';
 import { authenticatedMiddleware } from './middleware/authenticated';
@@ -449,20 +450,20 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         };
       }
 
-      const timezone = body.meta.timezone
-        ? TIME_ZONES.find((tz) => tz === body.meta.timezone)
-        : DEFAULT_DOCUMENT_TIME_ZONE;
+      // Solid Ten Sign: every v1 route accepts the same zones (any real IANA zone, checked by the
+      // server) and stores the canonical spelling. Not set gives the default.
+      const checkedTimeZone = checkTimeZoneInput(body.meta.timezone);
 
-      const isTimeZoneValid = body.meta.timezone ? TIME_ZONES.includes(String(timezone)) : true;
-
-      if (!isTimeZoneValid) {
+      if (!checkedTimeZone.ok) {
         return {
           status: 400,
           body: {
-            message: 'Invalid timezone. Please provide a valid timezone',
+            message: API_V1_INVALID_TIME_ZONE_MESSAGE,
           },
         };
       }
+
+      const timezone = checkedTimeZone.timezone || DEFAULT_DOCUMENT_TIME_ZONE;
 
       const fileName = body.title.endsWith('.pdf') ? body.title : `${body.title}.pdf`;
 
@@ -588,18 +589,20 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         };
       }
 
-      const timezone = meta?.timezone ? TIME_ZONES.find((tz) => tz === meta?.timezone) : DEFAULT_DOCUMENT_TIME_ZONE;
+      // Solid Ten Sign: every v1 route accepts the same zones (any real IANA zone, checked by the
+      // server) and stores the canonical spelling. Not set gives the default.
+      const checkedTimeZone = checkTimeZoneInput(meta?.timezone);
 
-      const isTimeZoneValid = meta?.timezone ? TIME_ZONES.includes(String(timezone)) : true;
-
-      if (!isTimeZoneValid) {
+      if (!checkedTimeZone.ok) {
         return {
           status: 400,
           body: {
-            message: 'Invalid timezone. Please provide a valid timezone',
+            message: API_V1_INVALID_TIME_ZONE_MESSAGE,
           },
         };
       }
+
+      const timezone = checkedTimeZone.timezone || DEFAULT_DOCUMENT_TIME_ZONE;
 
       const fileName = title?.endsWith('.pdf') ? title : `${title}.pdf`;
 
@@ -809,6 +812,18 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
     const templateId = Number(params.templateId);
 
+    // Solid Ten Sign: the zone is checked here like on the other v1 routes (it was stored as sent).
+    const checkedTimeZone = checkTimeZoneInput(body.meta?.timezone);
+
+    if (!checkedTimeZone.ok) {
+      return {
+        status: 400,
+        body: {
+          message: API_V1_INVALID_TIME_ZONE_MESSAGE,
+        },
+      };
+    }
+
     const fileName = body.title.endsWith('.pdf') ? body.title : `${body.title}.pdf`;
 
     const template = await getEnvelopeById({
@@ -859,6 +874,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
       recipients: mappedRecipients,
       override: {
         ...metaOverride,
+        timezone: checkedTimeZone.timezone,
         title: body.title,
       },
       attachments: body.attachments,
@@ -958,6 +974,18 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
 
     const templateId = Number(params.templateId);
 
+    // Solid Ten Sign: the zone is checked here like on the other v1 routes (it was stored as sent).
+    const checkedTimeZone = checkTimeZoneInput(body.meta?.timezone);
+
+    if (!checkedTimeZone.ok) {
+      return {
+        status: 400,
+        body: {
+          message: API_V1_INVALID_TIME_ZONE_MESSAGE,
+        },
+      };
+    }
+
     let envelope: Awaited<ReturnType<typeof createDocumentFromTemplate>> | null = null;
 
     try {
@@ -979,6 +1007,7 @@ export const ApiContractV1Implementation = tsr.router(ApiContractV1, {
         override: {
           title: body.title,
           ...body.meta,
+          timezone: checkedTimeZone.timezone,
         },
         formValues: body.formValues,
         requestMetadata: metadata,

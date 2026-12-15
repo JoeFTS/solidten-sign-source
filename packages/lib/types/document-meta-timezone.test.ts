@@ -11,7 +11,8 @@ describe('ZDocumentMetaTimezoneSchema', () => {
   });
 
   it('accepts other valid IANA zones and trims them', () => {
-    expect(ZDocumentMetaTimezoneSchema.parse('UTC')).toBe('UTC');
+    expect(ZDocumentMetaTimezoneSchema.parse('UTC')).toBe('Etc/UTC');
+    expect(ZDocumentMetaTimezoneSchema.parse('etc/gmt+5')).toBe('Etc/GMT+5');
     expect(ZDocumentMetaTimezoneSchema.parse('Etc/GMT+5')).toBe('Etc/GMT+5');
     expect(ZDocumentMetaTimezoneSchema.parse('  America/Los_Angeles ')).toBe('America/Los_Angeles');
   });

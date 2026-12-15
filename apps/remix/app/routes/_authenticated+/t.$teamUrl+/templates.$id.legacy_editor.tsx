@@ -2,6 +2,7 @@ import { getSession } from '@documenso/auth/server/lib/utils/get-session';
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { getTemplateById } from '@documenso/lib/server-only/template/get-template-by-id';
 import { formatTemplatesPath } from '@documenso/lib/utils/teams';
+import { findInvalidStoredTimeZone } from '@documenso/lib/utils/time-zone';
 import { Trans } from '@lingui/react/macro';
 import { ChevronLeft } from 'lucide-react';
 import { Link, redirect } from 'react-router';
@@ -52,11 +53,14 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       folder: null,
     },
     templateRootPath,
+    // Solid Ten Sign: the server decides whether the stored zone is valid; the settings step shows
+    // Etc/UTC for this value instead of checking it in the browser.
+    invalidStoredTimeZone: findInvalidStoredTimeZone(template.templateMeta?.timezone),
   });
 }
 
 export default function TemplateEditPage() {
-  const { template, templateRootPath } = useSuperLoaderData<typeof loader>();
+  const { template, templateRootPath, invalidStoredTimeZone } = useSuperLoaderData<typeof loader>();
 
   return (
     <div className="mx-auto -mt-4 max-w-screen-xl px-4 md:px-8">
@@ -107,7 +111,12 @@ export default function TemplateEditPage() {
         </div>
       </div>
 
-      <TemplateEditForm className="mt-6" initialTemplate={template} templateRootPath={templateRootPath} />
+      <TemplateEditForm
+        className="mt-6"
+        initialTemplate={template}
+        templateRootPath={templateRootPath}
+        invalidStoredTimeZone={invalidStoredTimeZone}
+      />
     </div>
   );
 }

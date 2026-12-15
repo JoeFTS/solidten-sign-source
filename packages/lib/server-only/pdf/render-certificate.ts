@@ -21,8 +21,9 @@ import type { TInPersonHostMarker } from '../../types/solidten-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
 import { formatInPersonHost } from '../../utils/in-person-audit';
 import { capCertificateText, NAME_FIELD_MAX_LENGTH, TYPED_SIGNATURE_MAX_LENGTH } from '../../utils/signer-input-limits';
-import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
 import { getFirstSigningLinkDelivery, getSigningLinkChannel } from '../../utils/sms/certificate';
+import { formatStampWithZone } from '../../utils/solidten-time';
+import { canonicalizeTimeZoneSpelling, describeTimeZone } from '../../utils/time-zone';
 import { loadStoredSignatureImage } from './assert-signature-image';
 import { ensureFontLibrary } from './helpers';
 
@@ -486,8 +487,9 @@ const renderColumnThree = (options: RenderColumnOptions) => {
   }
 
   // Solid Ten Sign: the zone the signer's browser reported when they finished. Older documents
-  // have none and print nothing extra. Checked against the IANA list again before it is drawn.
-  const signerTimeZone = sanitizeTimeZone(recipient.signerTimeZone);
+  // have none and print nothing extra. The server checked the zone when it stored it; here only the
+  // spelling and the characters are checked again before it is drawn.
+  const signerTimeZone = canonicalizeTimeZoneSpelling(recipient.signerTimeZone);
 
   if (signerTimeZone) {
     itemsToRender.push({

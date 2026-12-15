@@ -12,6 +12,7 @@ import { nanoid, prefixedId } from '../../universal/id';
 import type { CreateDocumentAuditLogDataResponse } from '../../utils/document-audit-logs';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
+import { repairStoredTimeZone } from '../../utils/time-zone';
 import { buildEnvelopeContentCopyData } from '../../utils/envelope-content';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
@@ -131,6 +132,10 @@ export const duplicateEnvelope = async ({
       data: {
         ...omit(envelope.documentMeta, ['id']),
         emailSettings: envelope.documentMeta.emailSettings || undefined,
+        // Solid Ten Sign: the copy stores the canonical zone (an older row such as "UTC" or
+        // "asia/calcutta" gets "Etc/UTC" / "Asia/Kolkata"; a zone that is not valid gets Etc/UTC,
+        // the zone its stamps used). Not set stays not set.
+        timezone: repairStoredTimeZone(envelope.documentMeta.timezone),
       },
     }),
   ]);

@@ -27,7 +27,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
-import { canonicalizeTimeZone } from '../../utils/solidten-time';
+import { validateTimeZone } from '../../utils/time-zone';
 import {
   assertEnvelopeOpenForRecipientAction,
   lockPendingEnvelope,
@@ -87,7 +87,7 @@ export const completeDocumentWithToken = async ({
   signerTimeZone: reportedSignerTimeZone,
 }: CompleteDocumentWithTokenOptions) => {
   // On a host's in-person device the browser is the host's, not the signer's: record nothing.
-  const signerTimeZone = inPersonHost ? null : canonicalizeTimeZone(reportedSignerTimeZone);
+  const signerTimeZone = inPersonHost ? null : validateTimeZone(reportedSignerTimeZone);
 
   const envelope = await prisma.envelope.findFirst({
     where: {

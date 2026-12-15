@@ -163,6 +163,7 @@ export const ApiContractV1 = c.router(
       body: ZCreateDocumentFromTemplateMutationSchema,
       responses: {
         200: ZCreateDocumentFromTemplateMutationResponseSchema,
+        400: ZUnsuccessfulResponseSchema,
         401: ZUnsuccessfulResponseSchema,
         404: ZUnsuccessfulResponseSchema,
       },

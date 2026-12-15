@@ -3,8 +3,9 @@ import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelop
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { logDocumentAccess } from '@documenso/lib/utils/logger';
-import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '@documenso/lib/utils/solidten-time';
+import { formatStampWithZone } from '@documenso/lib/utils/solidten-time';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
+import { describeStoredTimeZone } from '@documenso/lib/utils/time-zone';
 import { Card } from '@documenso/ui/primitives/card';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
@@ -78,17 +79,22 @@ export async function loader({ params, request }: Route.LoaderArgs) {
       name: recipient.name,
       role: recipient.role,
     })),
+    // Solid Ten Sign: the header stamps and the zone are made on the server, in the document's
+    // zone plus UTC. They do not depend on the viewer's browser or its zone data.
+    timeZoneHeader: {
+      createdAt: formatStampWithZone(envelope.createdAt, { timeZone: envelope.documentMeta?.timezone }),
+      updatedAt: formatStampWithZone(envelope.updatedAt, { timeZone: envelope.documentMeta?.timezone }),
+      zone: describeStoredTimeZone(envelope.documentMeta?.timezone),
+    },
     documentRootPath,
     userId: user.id,
   };
 }
 
 export default function DocumentsLogsPage({ loaderData }: Route.ComponentProps) {
-  const { document, recipients, documentRootPath, userId } = loaderData;
+  const { document, recipients, documentRootPath, userId, timeZoneHeader } = loaderData;
 
   const { _ } = useLingui();
-
-  const documentTimeZone = sanitizeTimeZone(document.documentMeta?.timezone);
 
   const documentInformation: { description: MessageDescriptor; value: string }[] = [
     {
@@ -111,15 +117,15 @@ export default function DocumentsLogsPage({ loaderData }: Route.ComponentProps) 
     // as the certificate and the audit-log PDF. The value does not depend on the viewer's zone.
     {
       description: msg`Date created`,
-      value: formatStampWithZone(document.createdAt, { timeZone: documentTimeZone }),
+      value: timeZoneHeader.createdAt,
     },
     {
       description: msg`Last updated`,
-      value: formatStampWithZone(document.updatedAt, { timeZone: documentTimeZone }),
+      value: timeZoneHeader.updatedAt,
     },
     {
       description: msg`Document time zone`,
-      value: documentTimeZone ? describeTimeZone(documentTimeZone) : _(msg`Not set (UTC used)`),
+      value: timeZoneHeader.zone ?? _(msg`Not set (UTC used)`),
     },
   ];
 

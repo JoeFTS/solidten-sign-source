@@ -270,6 +270,8 @@ const EnvelopeCreatePage = ({ embedAuthoringOptions }: EnvelopeCreatePageProps) 
         ...envelope.documentMeta,
         subject: envelope.documentMeta.subject ?? undefined,
         message: envelope.documentMeta.message ?? undefined,
+        // Solid Ten Sign: sent as it is. The server repaired the stored zone before the editor got it
+        // (getEditorEnvelopeById, getTeamSettings), so the browser never checks or replaces it.
         timezone: envelope.documentMeta.timezone ?? undefined,
         distributionMethod: envelope.documentMeta.distributionMethod ?? undefined,
         signingOrder: envelope.documentMeta.signingOrder ?? undefined,

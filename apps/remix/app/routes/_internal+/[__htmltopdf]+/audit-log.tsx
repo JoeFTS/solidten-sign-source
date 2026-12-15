@@ -8,7 +8,8 @@ import { filterAuditLogsForAudience } from '@documenso/lib/server-only/envelope-
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
-import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '@documenso/lib/utils/solidten-time';
+import { formatStampWithZone } from '@documenso/lib/utils/solidten-time';
+import { describeStoredTimeZone } from '@documenso/lib/utils/time-zone';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -87,6 +88,8 @@ export async function loader({ request }: Route.LoaderArgs) {
       deletedAt: envelope.deletedAt,
       documentMeta: envelope.documentMeta,
     },
+    // Solid Ten Sign: the server decides whether the zone is valid and describes it.
+    documentTimeZoneDescription: describeStoredTimeZone(envelope.documentMeta?.timezone),
     hidePoweredBy: organisationClaim.flags.hidePoweredBy,
     documentLanguage,
     messages,
@@ -102,13 +105,11 @@ export async function loader({ request }: Route.LoaderArgs) {
  * Update: Maybe <Trans> tags work now after RR7 migration.
  */
 export default function AuditLog({ loaderData }: Route.ComponentProps) {
-  const { auditLogs, document, documentLanguage, hidePoweredBy, messages } = loaderData;
+  const { auditLogs, document, documentLanguage, documentTimeZoneDescription, hidePoweredBy, messages } = loaderData;
 
   const { i18n, _ } = useLingui();
 
   i18n.loadAndActivate({ locale: documentLanguage, messages });
-
-  const documentTimeZone = sanitizeTimeZone(document.documentMeta?.timezone);
 
   return (
     <div className="print-provider pointer-events-none mx-auto max-w-screen-md">
@@ -165,9 +166,7 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
           <p>
             <span className="font-medium">{_(msg`Document time zone`)}</span>
 
-            <span className="mt-1 block break-words">
-              {documentTimeZone ? describeTimeZone(documentTimeZone) : _(msg`Not set (UTC used)`)}
-            </span>
+            <span className="mt-1 block break-words">{documentTimeZoneDescription ?? _(msg`Not set (UTC used)`)}</span>
           </p>
 
           <div>

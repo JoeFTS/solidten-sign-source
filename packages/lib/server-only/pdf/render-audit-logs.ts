@@ -19,7 +19,13 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
 import { getAuditLogTypeHeading } from '../../utils/opened-by-signer';
 import { capCertificateText } from '../../utils/signer-input-limits';
-import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
+import {
+  breakBeforeToKeepTogether,
+  describeSignerTimeZone,
+  type KeepTogetherMeasure,
+} from '../../utils/signer-time-zone';
+import { formatStampWithZone } from '../../utils/solidten-time';
+import { describeStoredTimeZone } from '../../utils/time-zone';
 import { ensureFontLibrary } from './helpers';
 
 export type AuditLogRecipient = {
@@ -225,11 +231,11 @@ const renderOverviewCard = (options: RenderOverviewCardOptions) => {
     width: columnWidth,
   });
   // Solid Ten Sign: a missing or invalid zone means every stamp (date fields included) is in UTC.
-  const documentTimeZone = sanitizeTimeZone(envelope.documentMeta?.timezone);
+  const documentTimeZone = describeStoredTimeZone(envelope.documentMeta?.timezone);
 
   const timeZoneLabel = renderOverviewCardLabels({
     label: i18n._(msg`Document time zone`),
-    text: documentTimeZone ? describeTimeZone(documentTimeZone) : i18n._(msg`Not set (UTC used)`),
+    text: documentTimeZone ?? i18n._(msg`Not set (UTC used)`),
     width: columnWidth,
     groupX: columnWidth + columnSpacing,
   });
@@ -306,6 +312,21 @@ const renderOverviewCard = (options: RenderOverviewCardOptions) => {
   return overviewCard;
 };
 
+/** Measures text the way a Konva.Text box with this style lays it out. */
+export const measureWithKonva = (style: {
+  width: number;
+  fontFamily: string;
+  fontSize: number;
+}): KeepTogetherMeasure => ({
+  maxWidth: style.width,
+  lastLineWidth: (text) => {
+    const lines = new Konva.Text({ ...style, text }).textArr;
+
+    return lines.length > 0 ? lines[lines.length - 1].width : 0;
+  },
+  textWidth: (text) => new Konva.Text({ ...style, text }).measureSize(text).width,
+});
+
 type RenderRowOptions = {
   auditLog: TDocumentAuditLog;
   width: number;
@@ -345,14 +366,25 @@ const renderRow = (options: RenderRowOptions) => {
     fill: textMutedForeground,
   });
 
-  const auditLogDescriptionText = new Konva.Text({
-    x: indicatorWidth + indicatorPaddingRight,
-    y: auditLogTypeText.height() + 4,
+  const descriptionTextStyle = {
     width: columnWidth - indicatorWidth - indicatorPaddingRight,
-    // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process.
-    text: capCertificateText(formatDocumentAuditLogAction(i18n, auditLog).description),
     fontFamily: 'Inter',
     fontSize: textSm,
+  };
+
+  // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process.
+  const description = capCertificateText(formatDocumentAuditLogAction(i18n, auditLog).description);
+  const signerTimeZone = describeSignerTimeZone(auditLog);
+
+  const auditLogDescriptionText = new Konva.Text({
+    ...descriptionTextStyle,
+    x: indicatorWidth + indicatorPaddingRight,
+    y: auditLogTypeText.height() + 4,
+    // Solid Ten Sign: the signer's zone is not split at its hyphen ("Etc/GMT-14"). A line break goes
+    // in before the zone when it would not fit; the text stays ASCII so a search finds the zone.
+    text: signerTimeZone
+      ? breakBeforeToKeepTogether(description, signerTimeZone, measureWithKonva(descriptionTextStyle))
+      : description,
     fill: textForeground,
   });
 

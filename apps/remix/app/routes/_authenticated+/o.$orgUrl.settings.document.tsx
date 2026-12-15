@@ -1,5 +1,6 @@
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { DocumentSignatureType } from '@documenso/lib/constants/document';
+import { isTimeZoneValidationError } from '@documenso/lib/utils/solidten-time';
 import { trpc } from '@documenso/trpc/react';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
@@ -72,9 +73,12 @@ export default function OrganisationSettingsDocumentPage() {
         description: t`Your document preferences have been updated`,
       });
     } catch (err) {
+      // Solid Ten Sign: a refused default zone gets its own message (the zone field shows it too).
       toast({
         title: t`Something went wrong!`,
-        description: t`We were unable to update your document preferences at this time, please try again later`,
+        description: isTimeZoneValidationError(err)
+          ? t`The default time zone is not valid. Choose a time zone from the list and save again.`
+          : t`We were unable to update your document preferences at this time, please try again later`,
         variant: 'destructive',
       });
 
@@ -101,6 +105,7 @@ export default function OrganisationSettingsDocumentPage() {
         <DocumentPreferencesForm
           canInherit={false}
           settings={organisationWithSettings.organisationGlobalSettings}
+          invalidStoredTimeZone={organisationWithSettings.documentTimezoneInvalidStored}
           onFormSubmit={onDocumentPreferencesFormSubmit}
         />
       </section>

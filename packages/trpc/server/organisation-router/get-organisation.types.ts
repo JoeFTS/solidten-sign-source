@@ -22,6 +22,12 @@ export const ZGetOrganisationRequestSchema = z.object({
 
 export const ZGetOrganisationResponseSchema = ZOrganisationSchema.extend({
   organisationGlobalSettings: OrganisationGlobalSettingsSchema,
+  /**
+   * Solid Ten Sign: the stored default time zone when it is set and not valid (the server decides),
+   * else null. The settings page shows a note for it; `organisationGlobalSettings.documentTimezone`
+   * then holds Etc/UTC, the zone documents get.
+   */
+  documentTimezoneInvalidStored: z.string().nullable(),
   organisationClaim: OrganisationClaimSchema,
   subscription: SubscriptionSchema.nullable(),
   members: z.array(

@@ -1,4 +1,6 @@
-import { DateTime, IANAZone } from 'luxon';
+import { DateTime } from 'luxon';
+
+import { resolveRuntimeDisplayTimeZone, toRuntimeTimeZone, validateTimeZone } from './time-zone';
 
 /**
  * A scheduled send must be at least this far ahead when it is saved, so the
@@ -7,6 +9,19 @@ import { DateTime, IANAZone } from 'luxon';
 export const SCHEDULED_SEND_MIN_LEAD_MS = 60 * 1000;
 
 export const SCHEDULED_SEND_MAX_DAYS_AHEAD = 365;
+
+/**
+ * Solid Ten Sign: the default "Send later" time: tomorrow 09:00 on the wall clock of `timezone`
+ * (a canonical zone, as sent to the server). The math uses a name this runtime can compute with,
+ * so a browser with older zone data that knows "Europe/Kyiv" only as "Europe/Kiev" still gets a
+ * time. A zone this runtime cannot compute at all gives the time in UTC.
+ */
+export const getDefaultScheduledSendLocalDateTime = (timezone: string, now: DateTime = DateTime.now()) =>
+  now
+    .setZone(toRuntimeTimeZone(timezone) ?? 'Etc/UTC')
+    .plus({ days: 1 })
+    .set({ hour: 9, minute: 0 })
+    .toFormat("yyyy-MM-dd'T'HH:mm");
 
 /**
  * A claimed send that has not finished after this long is treated as lost
@@ -27,8 +42,13 @@ export type ScheduledSendTimeError =
   | 'IN_PAST'
   | 'TOO_FAR';
 
-export type ResolveScheduledSendTimeResult =
+export type ValidateScheduledSendInstantResult =
   | { ok: true; scheduledAt: Date }
+  | { ok: false; error: ScheduledSendTimeError };
+
+/** On success, also the zone in its canonical spelling; that spelling is stored. */
+export type ResolveScheduledSendTimeResult =
+  | { ok: true; scheduledAt: Date; timezone: string }
   | { ok: false; error: ScheduledSendTimeError };
 
 /**
@@ -49,7 +69,12 @@ export const resolveScheduledSendTime = ({
   timezone: string;
   now: Date;
 }): ResolveScheduledSendTimeResult => {
-  if (!IANAZone.isValidZone(timezone)) {
+  // Solid Ten Sign: an IANA zone name only (the server decides; see utils/time-zone.ts). luxon also
+  // accepts offsets ("+03:00", "UTC+3") as a zone; those are refused. The zone is trimmed and given
+  // its canonical spelling, like a document zone, and that spelling is stored.
+  const zone = validateTimeZone(timezone);
+
+  if (zone === null) {
     return { ok: false, error: 'INVALID_TIMEZONE' };
   }
 
@@ -57,7 +82,14 @@ export const resolveScheduledSendTime = ({
     return { ok: false, error: 'INVALID_DATE' };
   }
 
-  const zoned = DateTime.fromISO(localDateTime, { zone: timezone });
+  // The server knows every table zone (unit test), so this is `zone` itself there.
+  const runtimeZone = toRuntimeTimeZone(zone);
+
+  if (runtimeZone === null) {
+    return { ok: false, error: 'INVALID_TIMEZONE' };
+  }
+
+  const zoned = DateTime.fromISO(localDateTime, { zone: runtimeZone });
 
   if (!zoned.isValid) {
     return { ok: false, error: 'INVALID_DATE' };
@@ -74,7 +106,9 @@ export const resolveScheduledSendTime = ({
 
   const scheduledAt = (isRepeatedHour ? earlier : zoned).toUTC().toJSDate();
 
-  return validateScheduledSendInstant({ scheduledAt, now });
+  const checked = validateScheduledSendInstant({ scheduledAt, now });
+
+  return checked.ok ? { ...checked, timezone: zone } : checked;
 };
 
 export const validateScheduledSendInstant = ({
@@ -83,7 +117,7 @@ export const validateScheduledSendInstant = ({
 }: {
   scheduledAt: Date;
   now: Date;
-}): ResolveScheduledSendTimeResult => {
+}): ValidateScheduledSendInstantResult => {
   if (Number.isNaN(scheduledAt.getTime())) {
     return { ok: false, error: 'INVALID_DATE' };
   }
@@ -156,12 +190,12 @@ export const getStaleScheduledSendOutcome = ({
 
 /**
  * Format a scheduled instant for people: the sender's wall clock plus the zone name,
- * e.g. "2026-03-02 09:00 PST". Falls back to UTC for an unknown zone.
+ * e.g. "2026-03-02 09:00 PST". Falls back to UTC for a zone that is not valid, or that this
+ * runtime (an old browser) cannot compute; `resolveRuntimeDisplayTimeZone(timezone).zone` names
+ * the zone that was really used.
  */
 export const formatScheduledSendTime = (scheduledAt: Date | string, timezone: string | null | undefined) => {
   const instant = typeof scheduledAt === 'string' ? DateTime.fromISO(scheduledAt) : DateTime.fromJSDate(scheduledAt);
 
-  const zone = timezone && IANAZone.isValidZone(timezone) ? timezone : 'Etc/UTC';
-
-  return instant.setZone(zone).toFormat('yyyy-MM-dd HH:mm ZZZZ');
+  return instant.setZone(resolveRuntimeDisplayTimeZone(timezone).runtimeZone).toFormat('yyyy-MM-dd HH:mm ZZZZ');
 };

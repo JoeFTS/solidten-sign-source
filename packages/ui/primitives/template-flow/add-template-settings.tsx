@@ -3,14 +3,14 @@ import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/org
 import { DATE_FORMATS, DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
 import { DOCUMENT_DISTRIBUTION_METHODS, DOCUMENT_SIGNATURE_TYPES } from '@documenso/lib/constants/document';
 import { SUPPORTED_LANGUAGES } from '@documenso/lib/constants/i18n';
-import { TIME_ZONES } from '@documenso/lib/constants/time-zones';
+import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
 import type { TDocumentMetaDateFormat } from '@documenso/lib/types/document-meta';
 import type { TRecipientLite } from '@documenso/lib/types/recipient';
 import type { TTemplate } from '@documenso/lib/types/template';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
-import { resolveDocumentTimeZone } from '@documenso/lib/utils/solidten-time';
 import { extractTeamSignatureSettings } from '@documenso/lib/utils/teams';
+import { readBrowserTimeZone, toTimeZoneFormValue } from '@documenso/lib/utils/time-zone';
 import { trpc } from '@documenso/trpc/react';
 import {
   DocumentGlobalAuthAccessSelect,
@@ -77,6 +77,8 @@ export type AddTemplateSettingsFormProps = {
   fields: Field[];
   isDocumentPdfLoaded: boolean;
   template: TTemplate;
+  /** Solid Ten Sign: the stored zone the server found not valid when the page loaded. */
+  invalidStoredTimeZone?: string | null;
   currentTeamMemberRole?: TeamMemberRole;
   onSubmit: (_data: TAddTemplateSettingsFormSchema) => void;
   onAutoSave: (_data: TAddTemplateSettingsFormSchema) => Promise<void>;
@@ -88,6 +90,7 @@ export const AddTemplateSettingsFormPartial = ({
   fields,
   isDocumentPdfLoaded,
   template,
+  invalidStoredTimeZone,
   currentTeamMemberRole,
   onSubmit,
   onAutoSave,
@@ -112,8 +115,9 @@ export const AddTemplateSettingsFormPartial = ({
       meta: {
         subject: template.templateMeta?.subject ?? '',
         message: template.templateMeta?.message ?? '',
-        // Solid Ten Sign: a stored zone that is not valid is shown as UTC, the zone its dates use.
-        timezone: resolveDocumentTimeZone(template.templateMeta?.timezone),
+        // Solid Ten Sign: the server found whether the stored zone is valid; one that is not is shown
+        // as Etc/UTC, the zone its dates use. The browser does not check the zone itself.
+        timezone: toTimeZoneFormValue(template.templateMeta?.timezone, invalidStoredTimeZone),
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
         dateFormat: (template.templateMeta?.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT) as TDocumentMetaDateFormat,
         distributionMethod: template.templateMeta?.distributionMethod || DocumentDistributionMethod.EMAIL,
@@ -153,7 +157,7 @@ export const AddTemplateSettingsFormPartial = ({
   // when the document is signed.
   useEffect(() => {
     if (!form.formState.touchedFields.meta?.timezone && !template.templateMeta?.timezone) {
-      form.setValue('meta.timezone', Intl.DateTimeFormat().resolvedOptions().timeZone);
+      form.setValue('meta.timezone', readBrowserTimeZone() ?? DEFAULT_DOCUMENT_TIME_ZONE);
     }
   }, [form, form.setValue, form.formState.touchedFields.meta?.timezone]);
 

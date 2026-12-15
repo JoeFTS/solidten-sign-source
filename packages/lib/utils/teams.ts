@@ -10,6 +10,7 @@ import {
 } from '../constants/teams';
 import type { TEAM_MEMBER_ROLE_MAP } from '../constants/teams-translations';
 import { withLinkOnlyFrom } from './st-link-only';
+import { isTimeZoneNotSet } from './time-zone';
 
 /**
  * Workaround for E2E tests to not import `msg`.
@@ -245,6 +246,12 @@ export const extractDerivedTeamSettings = (
       // @ts-expect-error Should work
       derivedSettings[key] = teamValue;
     }
+  }
+
+  // Solid Ten Sign: a blank team zone ('' could be saved through the API) means "inherit", the
+  // same as null, everywhere: here, on the team settings page, and for new documents.
+  if (isTimeZoneNotSet(teamSettings.documentTimezone)) {
+    derivedSettings.documentTimezone = organisationSettings.documentTimezone;
   }
 
   // Solid Ten Sign: a team's own email settings that never chose about confidential documents

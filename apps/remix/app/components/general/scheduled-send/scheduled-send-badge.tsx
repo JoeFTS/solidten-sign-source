@@ -1,4 +1,5 @@
 import { formatScheduledSendTime } from '@documenso/lib/utils/scheduled-send';
+import { resolveRuntimeDisplayTimeZone } from '@documenso/lib/utils/time-zone';
 import { trpc } from '@documenso/trpc/react';
 import type { ZFindScheduledSendsResponseSchema } from '@documenso/trpc/server/lifecycle-router/find-scheduled-sends.types';
 import { Badge } from '@documenso/ui/primitives/badge';
@@ -76,7 +77,10 @@ export const ScheduledSendBadge = ({ envelopeId, allowUnschedule = false }: Sche
   // Shown in the viewer's own timezone, named, as visible text (no hover needed on touch screens).
   const viewerTimezone = getBrowserTimezone();
   const viewerTime = `${formatScheduledSendTime(scheduledSend.scheduledAt, viewerTimezone)} (${viewerTimezone})`;
-  const senderTime = `${formatScheduledSendTime(scheduledSend.scheduledAt, scheduledSend.timezone)} (${scheduledSend.timezone})`;
+  // Solid Ten Sign: a browser with older zone data may not know the sender's zone and then
+  // formats the time in UTC. The label names the zone the time was formatted in.
+  const senderZone = resolveRuntimeDisplayTimeZone(scheduledSend.timezone).zone;
+  const senderTime = `${formatScheduledSendTime(scheduledSend.scheduledAt, senderZone)} (${senderZone})`;
   const time = viewerTime;
   const isFailed = scheduledSend.status === EnvelopeScheduledSendStatus.FAILED;
 
@@ -140,7 +144,7 @@ export const ScheduledSendBadge = ({ envelopeId, allowUnschedule = false }: Sche
           </p>
         )}
 
-        {!isFailed && scheduledSend.timezone !== viewerTimezone && (
+        {!isFailed && senderZone !== viewerTimezone && (
           <p className="text-muted-foreground">
             <Trans>The sender picked {senderTime}.</Trans>
           </p>

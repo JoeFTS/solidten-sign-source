@@ -15,6 +15,7 @@ import { createDocumentAuthOptions, extractDocumentAuthMethods } from '../../uti
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { withLinkOnlyFrom } from '../../utils/st-link-only';
 import { buildTeamWhereQuery, canAccessTeamDocument } from '../../utils/teams';
+import { repairStoredTimeZone } from '../../utils/time-zone';
 import { assertActionAuthAllowed } from '../auth/assert-action-auth-allowed';
 import { recomputeNextReminderForEnvelope } from '../recipient/update-recipient-next-reminder';
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
@@ -352,6 +353,8 @@ export const updateEnvelope = async ({
         documentMeta: {
           update: {
             ...meta,
+            // Solid Ten Sign: stored in its canonical spelling (the input schema already checked it).
+            ...(meta.timezone !== undefined ? { timezone: repairStoredTimeZone(meta.timezone) } : {}),
             emailSettings: nextEmailSettings,
           },
         },

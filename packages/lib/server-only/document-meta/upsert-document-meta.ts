@@ -9,6 +9,7 @@ import { AppError, AppErrorCode } from '../../errors/app-error';
 import type { TDocumentEmailSettings } from '../../types/document-email';
 import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { withLinkOnlyFrom } from '../../utils/st-link-only';
+import { repairStoredTimeZone } from '../../utils/time-zone';
 import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
 import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
 import { assertCompatibleDictateNextSigner } from '../signature-level/assert-compatible-dictate-next-signer';
@@ -123,7 +124,8 @@ export const updateDocumentMeta = async ({
         subject,
         message,
         dateFormat,
-        timezone,
+        // Solid Ten Sign: stored in its canonical spelling (the input schema already checked it).
+        timezone: timezone === undefined ? undefined : repairStoredTimeZone(timezone),
         redirectUrl,
         signingOrder,
         allowDictateNextSigner,

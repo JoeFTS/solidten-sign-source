@@ -33,6 +33,13 @@ export const ZGetTeamResponseSchema = TeamSchema.pick({
   derivedSettings: OrganisationGlobalSettingsSchema.omit({
     id: true,
   }),
+  /**
+   * Solid Ten Sign: the team's own stored default time zone when it is set and not valid (the server
+   * decides), else null. `teamSettings.documentTimezone` then holds Etc/UTC.
+   */
+  documentTimezoneInvalidStored: z.string().nullable(),
+  /** The organisation's stored default zone when the team inherits it and it is not valid. */
+  inheritedDocumentTimezoneInvalidStored: z.string().nullable(),
 });
 
 export type TGetTeamResponse = z.infer<typeof ZGetTeamResponseSchema>;

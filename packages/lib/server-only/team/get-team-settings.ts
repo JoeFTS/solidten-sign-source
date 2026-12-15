@@ -2,6 +2,7 @@ import { prisma } from '@documenso/prisma';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { buildTeamWhereQuery, extractDerivedTeamSettings } from '../../utils/teams';
+import { repairStoredDefaultTimeZone } from '../../utils/time-zone';
 
 export type GetTeamSettingsOptions = {
   userId?: number;
@@ -43,5 +44,14 @@ export const getTeamSettings = async ({ userId, teamId }: GetTeamSettingsOptions
     teamSettings.brandingCss = organisationSettings.brandingCss;
   }
 
-  return extractDerivedTeamSettings(organisationSettings, teamSettings);
+  const derivedSettings = extractDerivedTeamSettings(organisationSettings, teamSettings);
+
+  // Solid Ten Sign: the server decides whether the default zone is valid. Every reader of these
+  // settings (new documents, the embedded editors in the browser) gets the zone in its canonical
+  // spelling, null when it is not set, or Etc/UTC when the stored value is not valid (the zone its
+  // stamps used anyway).
+  return {
+    ...derivedSettings,
+    documentTimezone: repairStoredDefaultTimeZone(derivedSettings.documentTimezone),
+  };
 };

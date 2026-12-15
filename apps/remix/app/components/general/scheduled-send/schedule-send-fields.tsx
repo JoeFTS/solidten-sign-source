@@ -1,8 +1,10 @@
+import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
+import { getDefaultScheduledSendLocalDateTime } from '@documenso/lib/utils/scheduled-send';
+import { readBrowserTimeZone } from '@documenso/lib/utils/time-zone';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { Switch } from '@documenso/ui/primitives/switch';
 import { Trans } from '@lingui/react/macro';
-import { DateTime } from 'luxon';
 import { useId } from 'react';
 
 export type ScheduleSendValue = {
@@ -11,18 +13,19 @@ export type ScheduleSendValue = {
   timezone: string;
 };
 
-export const getBrowserTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Etc/UTC';
+// Solid Ten Sign: the browser's zone, mapped to its canonical name by the bundled zone table (old
+// names such as "Europe/Kiev" become "Europe/Kyiv"). This is the name sent to the server and shown.
+export const getBrowserTimezone = () => readBrowserTimeZone() ?? DEFAULT_DOCUMENT_TIME_ZONE;
 
 export const createDefaultScheduleSendValue = (): ScheduleSendValue => {
   const timezone = getBrowserTimezone();
 
+  // Solid Ten Sign: the math uses a name this browser can compute with: its own reported id
+  // ("Europe/Kiev" on zone data older than tzdata 2022b) when the canonical name is unknown to it.
+  // Both names are the same zone, so the wall clock is the same.
   return {
     isEnabled: false,
-    localDateTime: DateTime.now()
-      .setZone(timezone)
-      .plus({ days: 1 })
-      .set({ hour: 9, minute: 0 })
-      .toFormat("yyyy-MM-dd'T'HH:mm"),
+    localDateTime: getDefaultScheduledSendLocalDateTime(timezone),
     timezone,
   };
 };

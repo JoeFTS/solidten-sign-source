@@ -19,7 +19,14 @@ export const ZScheduleSendRequestSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
     .describe('The wall-clock time to send at, in the form yyyy-MM-ddTHH:mm.'),
-  timezone: z.string().min(1).max(64).describe('The IANA timezone of localDateTime, for example America/New_York.'),
+  // Solid Ten Sign: trimmed like a document zone; the server then checks it and stores its canonical
+  // spelling (see utils/time-zone.ts).
+  timezone: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .describe('The IANA timezone of localDateTime, for example America/New_York.'),
   meta: ZDistributeEnvelopeRequestSchema.shape.meta,
 });
 

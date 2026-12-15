@@ -2,7 +2,6 @@ import type { DocumentMeta, Envelope, OrganisationGlobalSettings, Recipient, Tea
 import { DocumentDistributionMethod, DocumentStatus } from '@prisma/client';
 
 import { isStReplyToSenderEnabled } from '../constants/st-email-defaults';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '../constants/time-zones';
 import { resolveSigningOrder } from '../server-only/signature-level/resolve-signing-order';
 import type { TDocumentLite, TDocumentMany } from '../types/document';
 import { DEFAULT_DOCUMENT_EMAIL_SETTINGS } from '../types/document-email';
@@ -11,6 +10,7 @@ import { mapSecondaryIdToDocumentId } from './envelope';
 import { mapRecipientToLegacyRecipient } from './recipients';
 import { resolveStInitialReplyTo } from './st-email-reply-to';
 import { withLinkOnlyFrom } from './st-link-only';
+import { pickFirstSetTimeZone } from './time-zone';
 
 export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | DocumentStatus) => {
   const status = typeof document === 'string' ? document : document.status;
@@ -48,7 +48,11 @@ export const extractDerivedDocumentMeta = (
   // since there is custom work there which allows 3 overrides.
   return {
     language: meta.language || settings.documentLanguage,
-    timezone: meta.timezone || settings.documentTimezone || DEFAULT_DOCUMENT_TIME_ZONE,
+    // Solid Ten Sign: the first zone that is set, in the app's spelling. This also runs in the
+    // browser (embedded create), so it does not check validity: the server repairs the settings
+    // (getTeamSettings) and the template zone before they get here, and repairs the result again
+    // where it stores it.
+    timezone: pickFirstSetTimeZone(meta.timezone, settings.documentTimezone),
     dateFormat: meta.dateFormat || settings.documentDateFormat,
     message: meta.message || null,
     subject: meta.subject || null,

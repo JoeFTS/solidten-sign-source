@@ -4,10 +4,11 @@ import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/org
 import { useSession } from '@documenso/lib/client-only/providers/session';
 import { APP_DOCUMENT_UPLOAD_SIZE_LIMIT, IS_BILLING_ENABLED } from '@documenso/lib/constants/app';
 import { getAllowedUploadMimeTypes } from '@documenso/lib/constants/document-conversion';
-import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '@documenso/lib/constants/time-zones';
+import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { AppError } from '@documenso/lib/errors/app-error';
 import { megabytesToBytes } from '@documenso/lib/universal/unit-convertions';
 import { formatDocumentsPath, formatTemplatesPath } from '@documenso/lib/utils/teams';
+import { readBrowserOfferedTimeZone } from '@documenso/lib/utils/time-zone';
 import { trpc } from '@documenso/trpc/react';
 import type { TCreateEnvelopePayload } from '@documenso/trpc/server/envelope-router/create-envelope.types';
 import { buildDropzoneRejectionDescription } from '@documenso/ui/lib/handle-dropzone-rejection';
@@ -44,9 +45,9 @@ export const EnvelopeDropZoneWrapper = ({ children, type, className }: EnvelopeD
 
   const [isLoading, setIsLoading] = useState(false);
 
-  const userTimezone =
-    TIME_ZONES.find((timezone) => timezone === Intl.DateTimeFormat().resolvedOptions().timeZone) ??
-    DEFAULT_DOCUMENT_TIME_ZONE;
+  // Solid Ten Sign: the browser's zone with old names mapped first (Chrome reports "Asia/Calcutta",
+  // "Europe/Kiev"), so those senders get their real zone instead of Etc/UTC. No Intl validity check.
+  const userTimezone = readBrowserOfferedTimeZone(DEFAULT_DOCUMENT_TIME_ZONE);
 
   const { quota, remaining, refreshLimits, maximumEnvelopeItemCount } = useLimits();
 

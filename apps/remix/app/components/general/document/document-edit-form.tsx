@@ -34,13 +34,20 @@ import { getDistributeErrorMessage } from '~/utils/toast-error-messages';
 export type DocumentEditFormProps = {
   className?: string;
   initialDocument: TDocument;
+  /** Solid Ten Sign: the stored zone the server found not valid when the page loaded. */
+  invalidStoredTimeZone?: string | null;
   documentRootPath: string;
 };
 
 type EditDocumentStep = 'settings' | 'signers' | 'fields' | 'subject';
 const EditDocumentSteps: EditDocumentStep[] = ['settings', 'signers', 'fields', 'subject'];
 
-export const DocumentEditForm = ({ className, initialDocument, documentRootPath }: DocumentEditFormProps) => {
+export const DocumentEditForm = ({
+  className,
+  initialDocument,
+  documentRootPath,
+  invalidStoredTimeZone,
+}: DocumentEditFormProps) => {
   const { toast } = useToast();
   const { _ } = useLingui();
   const cspNonce = useCspNonce();
@@ -457,6 +464,7 @@ export const DocumentEditForm = ({ className, initialDocument, documentRootPath 
               key={recipients.length}
               documentFlow={documentFlow.settings}
               document={document}
+              invalidStoredTimeZone={invalidStoredTimeZone}
               currentTeamMemberRole={team.currentTeamRole}
               recipients={recipients}
               fields={fields}

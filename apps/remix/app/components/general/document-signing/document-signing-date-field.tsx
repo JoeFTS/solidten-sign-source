@@ -5,6 +5,7 @@ import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/tr
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import type { TRecipientActionAuth } from '@documenso/lib/types/document-auth';
 import { ZDateFieldMeta } from '@documenso/lib/types/field-meta';
+import { describeStoredTimeZone, describeTimeZone } from '@documenso/lib/utils/time-zone';
 import type { FieldWithSignature } from '@documenso/prisma/types/field-with-signature';
 import { trpc } from '@documenso/trpc/react';
 import type {
@@ -56,9 +57,12 @@ export const DocumentSigningDateField = ({
   const parsedFieldMeta = safeFieldMeta.success ? safeFieldMeta.data : null;
 
   const localDateString = convertToLocalSystemFormat({ customText: field.customText, dateFormat, timezone });
+  // Solid Ten Sign: the zone in the app's spelling, with the real offset for Etc/GMT zones.
+  // The zone the stamp used: a stored zone that is not valid (or not set) was stamped in the default zone.
+  const timezoneLabel = describeStoredTimeZone(timezone) ?? describeTimeZone(DEFAULT_DOCUMENT_TIME_ZONE);
   const isDifferentTime = field.inserted && localDateString !== field.customText;
   const tooltipText = _(
-    msg`"${field.customText}" will appear on the document as it has a timezone of "${timezone || ''}".`,
+    msg`"${field.customText}" will appear on the document as it has a timezone of "${timezoneLabel}".`,
   );
 
   const onSign = async (authOptions?: TRecipientActionAuth) => {

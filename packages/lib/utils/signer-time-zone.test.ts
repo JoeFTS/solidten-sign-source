@@ -2,7 +2,12 @@ import { i18n } from '@lingui/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { formatSignerTimeZoneSuffix, getSignerTimeZoneFromAuditLog, readBrowserTimeZone } from './signer-time-zone';
+import {
+  breakBeforeToKeepTogether,
+  formatSignerTimeZoneSuffix,
+  getSignerTimeZoneFromAuditLog,
+  readBrowserTimeZone,
+} from './signer-time-zone';
 
 describe('getSignerTimeZoneFromAuditLog', () => {
   it('reads the zone from a completed entry', () => {
@@ -121,5 +126,49 @@ describe('signer zone canonical form and labels', () => {
         data: { signerTimeZone: 'Etc/GMT+5' },
       }),
     ).toBe(' (device time zone Etc/GMT+5 (UTC-5), reported by browser)');
+  });
+});
+
+describe('breakBeforeToKeepTogether (audit-log PDF layout)', () => {
+  // A fixed-width font: every character is 1 unit wide, and lines wrap at spaces.
+  const monospace = (maxWidth: number) => ({
+    maxWidth,
+    textWidth: (text: string) => text.length,
+    lastLineWidth: (text: string) => {
+      let line = 0;
+
+      for (const word of text.split(/(?<= )/)) {
+        line = line + word.length > maxWidth ? word.length : line + word.length;
+      }
+
+      return line;
+    },
+  });
+
+  const text = 'Jo signed (device time zone Etc/GMT-14 (UTC+14), reported by browser)';
+  const zone = 'Etc/GMT-14 (UTC+14)';
+
+  it('puts a line break before the zone when it would not fit, and keeps ASCII', () => {
+    const result = breakBeforeToKeepTogether(text, zone, monospace(36));
+
+    expect(result).toBe('Jo signed (device time zone\nEtc/GMT-14 (UTC+14), reported by browser)');
+    expect(result).toContain('Etc/GMT-14');
+    expect(result).not.toContain('‑');
+  });
+
+  it('changes nothing when the zone fits on the current line', () => {
+    expect(breakBeforeToKeepTogether(text, zone, monospace(200))).toBe(text);
+  });
+
+  it('measures the punctuation right after the zone with it', () => {
+    // "Jo signed (device time zone " is 28 wide; the zone is 19, its comma 1: 48 fits, 47 does not.
+    expect(breakBeforeToKeepTogether(text, zone, monospace(48))).toBe(text);
+    expect(breakBeforeToKeepTogether(text, zone, monospace(47))).toContain('\nEtc/GMT-14');
+  });
+
+  it('changes nothing when the zone is not in the text or starts it', () => {
+    expect(breakBeforeToKeepTogether('no zone here', zone, monospace(5))).toBe('no zone here');
+    expect(breakBeforeToKeepTogether(`${zone} rest`, zone, monospace(5))).toBe(`${zone} rest`);
+    expect(breakBeforeToKeepTogether(text, '', monospace(5))).toBe(text);
   });
 });

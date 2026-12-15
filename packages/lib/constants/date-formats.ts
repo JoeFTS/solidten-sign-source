@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 
-import { resolveDocumentTimeZone } from '../utils/solidten-time';
+import { resolveDocumentTimeZone, resolveRuntimeDisplayTimeZone, toRuntimeTimeZone } from '../utils/time-zone';
 
 export const DEFAULT_DOCUMENT_DATE_FORMAT = 'yyyy-MM-dd hh:mm a';
 
@@ -195,10 +195,12 @@ type FormatDateFieldStampOptions = {
 /**
  * Solid Ten Sign: the text a date field gets when it is signed. Every place that stamps a date
  * field uses this, so a stored zone that is not valid falls back to UTC instead of printing
- * "Invalid DateTime" into the document.
+ * "Invalid DateTime" into the document. The zone comes from the bundled table; on the server the
+ * canonical name is used as it is (a unit test proves Node knows every table zone). A browser
+ * preview with older zone data uses an old name of the same zone, else UTC; the server stamps again.
  */
 export const formatDateFieldStamp = ({ timezone, dateFormat, now = DateTime.now() }: FormatDateFieldStampOptions) =>
-  now.setZone(resolveDocumentTimeZone(timezone)).toFormat(dateFormat || DEFAULT_DOCUMENT_DATE_FORMAT);
+  now.setZone(resolveRuntimeDisplayTimeZone(timezone).runtimeZone).toFormat(dateFormat || DEFAULT_DOCUMENT_DATE_FORMAT);
 
 type ConvertToLocalSystemFormatOptions = {
   customText: string;
@@ -212,12 +214,18 @@ export const convertToLocalSystemFormat = ({
   timezone,
 }: ConvertToLocalSystemFormatOptions): string => {
   const coalescedDateFormat = dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT;
-  // Solid Ten Sign: the same zone the stamp was written in (UTC when the stored zone is not valid).
-  const coalescedTimezone = resolveDocumentTimeZone(timezone);
-
   // Solid Ten Sign: a value that names its own zone ("... PM PST") needs no conversion, and luxon
   // cannot parse zone names back (`ZZZZ`), so it is shown exactly as stamped.
   if (dateFormatHasZone(coalescedDateFormat)) {
+    return customText;
+  }
+
+  // Solid Ten Sign: the same zone the stamp was written in (UTC when the stored zone is not valid),
+  // as a name this runtime can compute with. A browser whose zone data does not know the zone at
+  // all cannot convert the stamp, so it shows the stamp exactly as written (never shifted).
+  const coalescedTimezone = toRuntimeTimeZone(resolveDocumentTimeZone(timezone));
+
+  if (coalescedTimezone === null) {
     return customText;
   }
 
