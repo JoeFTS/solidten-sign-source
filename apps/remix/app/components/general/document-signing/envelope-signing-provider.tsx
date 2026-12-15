@@ -1,6 +1,5 @@
-import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
+import { formatDateFieldStamp } from '@documenso/lib/constants/date-formats';
 import { isBase64Image } from '@documenso/lib/constants/signatures';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import type { EnvelopeForSigningResponse } from '@documenso/lib/server-only/envelope/get-envelope-for-recipient-signing';
 import type { TRecipientActionAuth } from '@documenso/lib/types/document-auth';
@@ -14,7 +13,6 @@ import type {
   TSignEnvelopeFieldValue,
 } from '@documenso/trpc/server/envelope-router/sign-envelope-field.types';
 import { EnvelopeType, type Field, FieldType, type Recipient, RecipientRole, SigningStatus } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { prop, sortBy } from 'remeda';
 
@@ -98,9 +96,7 @@ export interface EnvelopeSigningProviderProps {
 const prefillDateFields = (data: EnvelopeForSigningResponse): EnvelopeForSigningResponse => {
   const { timezone, dateFormat } = data.envelope.documentMeta;
 
-  const formattedDate = DateTime.now()
-    .setZone(timezone ?? DEFAULT_DOCUMENT_TIME_ZONE)
-    .toFormat(dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT);
+  const formattedDate = formatDateFieldStamp({ timezone, dateFormat });
 
   const prefillField = <T extends { type: FieldType; inserted: boolean; customText: string; fieldMeta: unknown }>(
     field: T,

@@ -3,6 +3,7 @@ import { getEnvelopeById } from '@documenso/lib/server-only/envelope/get-envelop
 import { getTeamByUrl } from '@documenso/lib/server-only/team/get-team';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { logDocumentAccess } from '@documenso/lib/utils/logger';
+import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '@documenso/lib/utils/solidten-time';
 import { formatDocumentsPath } from '@documenso/lib/utils/teams';
 import { Card } from '@documenso/ui/primitives/card';
 import type { MessageDescriptor } from '@lingui/core';
@@ -11,7 +12,6 @@ import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { EnvelopeType, type Recipient } from '@prisma/client';
 import { ChevronLeft } from 'lucide-react';
-import { DateTime } from 'luxon';
 import { Link } from 'react-router';
 
 import { DocumentAuditLogDownloadButton } from '~/components/general/document/document-audit-log-download-button';
@@ -86,7 +86,9 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 export default function DocumentsLogsPage({ loaderData }: Route.ComponentProps) {
   const { document, recipients, documentRootPath, userId } = loaderData;
 
-  const { _, i18n } = useLingui();
+  const { _ } = useLingui();
+
+  const documentTimeZone = sanitizeTimeZone(document.documentMeta?.timezone);
 
   const documentInformation: { description: MessageDescriptor; value: string }[] = [
     {
@@ -105,21 +107,19 @@ export default function DocumentsLogsPage({ loaderData }: Route.ComponentProps) 
       description: msg`Created by`,
       value: document.user.name ? `${document.user.name} (${document.user.email})` : document.user.email,
     },
+    // Solid Ten Sign: shown in the document's time zone with its abbreviation, then UTC, the same
+    // as the certificate and the audit-log PDF. The value does not depend on the viewer's zone.
     {
       description: msg`Date created`,
-      value: DateTime.fromJSDate(document.createdAt)
-        .setLocale(i18n.locales?.[0] || i18n.locale)
-        .toLocaleString(DateTime.DATETIME_MED_WITH_SECONDS),
+      value: formatStampWithZone(document.createdAt, { timeZone: documentTimeZone }),
     },
     {
       description: msg`Last updated`,
-      value: DateTime.fromJSDate(document.updatedAt)
-        .setLocale(i18n.locales?.[0] || i18n.locale)
-        .toLocaleString(DateTime.DATETIME_MED_WITH_SECONDS),
+      value: formatStampWithZone(document.updatedAt, { timeZone: documentTimeZone }),
     },
     {
-      description: msg`Time zone`,
-      value: document.documentMeta?.timezone ?? 'N/A',
+      description: msg`Document time zone`,
+      value: documentTimeZone ? describeTimeZone(documentTimeZone) : _(msg`Not set (UTC used)`),
     },
   ];
 

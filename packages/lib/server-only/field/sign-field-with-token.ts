@@ -3,11 +3,9 @@ import { getReadOnlyIdentityValue } from '@documenso/lib/advanced-fields-validat
 import { isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { prisma } from '@documenso/prisma';
 import { DocumentStatus, FieldType, RecipientRole, SigningStatus } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { match } from 'ts-pattern';
 
-import { DEFAULT_DOCUMENT_DATE_FORMAT } from '../../constants/date-formats';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '../../constants/time-zones';
+import { formatDateFieldStamp } from '../../constants/date-formats';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import type { TRecipientActionAuth } from '../../types/document-auth';
@@ -214,9 +212,7 @@ export const signFieldWithToken = async ({
   }
 
   if (field.type === FieldType.DATE) {
-    customText = DateTime.now()
-      .setZone(documentMeta?.timezone ?? DEFAULT_DOCUMENT_TIME_ZONE)
-      .toFormat(documentMeta?.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT);
+    customText = formatDateFieldStamp({ timezone: documentMeta?.timezone, dateFormat: documentMeta?.dateFormat });
   }
 
   const assistant = recipient.role === RecipientRole.ASSISTANT ? recipient : undefined;

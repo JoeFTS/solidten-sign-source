@@ -1,4 +1,4 @@
-import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
+import { DEFAULT_DOCUMENT_DATE_FORMAT, formatDateFieldStamp } from '@documenso/lib/constants/date-formats';
 import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import {
@@ -33,7 +33,6 @@ import { useStep } from '@documenso/ui/primitives/stepper';
 import { Trans } from '@lingui/react/macro';
 import type { Field, Recipient, Signature } from '@prisma/client';
 import { FieldType } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { useEffect, useMemo, useState } from 'react';
 import { match } from 'ts-pattern';
 
@@ -110,9 +109,10 @@ export const DirectTemplateSigningForm = ({
         }
 
         if (field.type === FieldType.DATE) {
-          tempField.customText = DateTime.now()
-            .setZone(template.templateMeta?.timezone ?? DEFAULT_DOCUMENT_TIME_ZONE)
-            .toFormat(template.templateMeta?.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT);
+          tempField.customText = formatDateFieldStamp({
+            timezone: template.templateMeta?.timezone,
+            dateFormat: template.templateMeta?.dateFormat,
+          });
         }
         return tempField;
       }),

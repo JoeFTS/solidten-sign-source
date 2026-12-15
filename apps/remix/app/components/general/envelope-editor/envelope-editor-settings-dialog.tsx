@@ -21,6 +21,7 @@ import {
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { isHttpUrl } from '@documenso/lib/utils/is-http-url';
 import { isStalePasswordActionAuth } from '@documenso/lib/utils/password-signin-availability';
+import { resolveDocumentTimeZone } from '@documenso/lib/utils/solidten-time';
 import { parseSigningChannel, ZSigningChannelSchema } from '@documenso/lib/utils/sms/channels';
 import { canAccessTeamDocument, DocumentSignatureType, extractTeamSignatureSettings } from '@documenso/lib/utils/teams';
 import { zEmail } from '@documenso/lib/utils/zod';
@@ -205,7 +206,9 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
       meta: {
         subject: envelope.documentMeta.subject ?? '',
         message: envelope.documentMeta.message ?? '',
-        timezone: envelope.documentMeta.timezone ?? DEFAULT_DOCUMENT_TIME_ZONE,
+        // Solid Ten Sign: a stored zone that is not valid is shown as UTC, the zone its dates use.
+        // Otherwise the (possibly hidden or disabled) zone field would block every save.
+        timezone: resolveDocumentTimeZone(envelope.documentMeta.timezone),
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
         dateFormat: (envelope.documentMeta.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT) as TDocumentMetaDateFormat,
         distributionMethod: envelope.documentMeta.distributionMethod || DocumentDistributionMethod.EMAIL,

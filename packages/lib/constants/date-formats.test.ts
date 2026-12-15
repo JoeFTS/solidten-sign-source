@@ -6,6 +6,7 @@ import {
   DATE_FORMATS,
   DEFAULT_DOCUMENT_DATE_FORMAT,
   dateFormatHasZone,
+  formatDateFieldStamp,
   VALID_DATE_FORMAT_VALUES,
 } from './date-formats';
 
@@ -113,5 +114,43 @@ describe('dateFormatHasZone', () => {
     expect(dateFormatHasZone('EEEE, MMMM dd, yyyy hh:mm a')).toBe(false);
     expect(dateFormatHasZone("yyyy-MM-dd'T'HH:mm:ss.SSSXXX")).toBe(false);
     expect(dateFormatHasZone("yyyy-MM-dd 'Zulu' HH:mm")).toBe(false);
+  });
+});
+
+describe('formatDateFieldStamp', () => {
+  it('stamps in the document zone', () => {
+    expect(formatDateFieldStamp({ timezone: 'America/Los_Angeles', dateFormat: null, now: stampedAt })).toBe(
+      '2026-12-14 03:51 PM',
+    );
+    expect(
+      formatDateFieldStamp({ timezone: 'America/Los_Angeles', dateFormat: 'yyyy-MM-dd hh:mm a ZZZZ', now: stampedAt }),
+    ).toBe('2026-12-14 03:51 PM PST');
+  });
+
+  it('falls back to UTC for a missing or invalid stored zone, never "Invalid DateTime"', () => {
+    for (const timezone of [null, undefined, '', 'Not/AZone', 'UTC+3', '  ']) {
+      expect(formatDateFieldStamp({ timezone, dateFormat: null, now: stampedAt }), String(timezone)).toBe(
+        '2026-12-14 11:51 PM',
+      );
+      expect(
+        formatDateFieldStamp({ timezone, dateFormat: 'yyyy-MM-dd hh:mm a ZZZZ', now: stampedAt }),
+        String(timezone),
+      ).toBe('2026-12-14 11:51 PM UTC');
+    }
+  });
+
+  it('uses the default format when none is stored', () => {
+    expect(formatDateFieldStamp({ timezone: 'Etc/UTC', dateFormat: '', now: stampedAt })).toBe('2026-12-14 11:51 PM');
+  });
+});
+
+describe('convertToLocalSystemFormat with an invalid stored zone', () => {
+  it('reads the value back in UTC, the zone it was stamped in, instead of "Invalid date"', () => {
+    const customText = formatDateFieldStamp({ timezone: 'Not/AZone', dateFormat: null, now: stampedAt });
+
+    const shown = convertToLocalSystemFormat({ customText, dateFormat: null, timezone: 'Not/AZone' });
+
+    expect(shown).not.toBe('Invalid date');
+    expect(shown).toBe(convertToLocalSystemFormat({ customText, dateFormat: null, timezone: 'Etc/UTC' }));
   });
 });

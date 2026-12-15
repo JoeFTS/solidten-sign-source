@@ -1,5 +1,4 @@
-import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
+import { formatDateFieldStamp } from '@documenso/lib/constants/date-formats';
 import { plainRefusal } from '@documenso/lib/errors/plain-refusal';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
@@ -16,7 +15,6 @@ import {
   SigningStatus,
   WebhookTriggerEvents,
 } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import type { TRecipientAccessAuth } from '../../types/document-auth';
@@ -29,7 +27,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
-import { sanitizeTimeZone } from '../../utils/solidten-time';
+import { canonicalizeTimeZone } from '../../utils/solidten-time';
 import {
   assertEnvelopeOpenForRecipientAction,
   lockPendingEnvelope,
@@ -89,7 +87,7 @@ export const completeDocumentWithToken = async ({
   signerTimeZone: reportedSignerTimeZone,
 }: CompleteDocumentWithTokenOptions) => {
   // On a host's in-person device the browser is the host's, not the signer's: record nothing.
-  const signerTimeZone = inPersonHost ? null : sanitizeTimeZone(reportedSignerTimeZone);
+  const signerTimeZone = inPersonHost ? null : canonicalizeTimeZone(reportedSignerTimeZone);
 
   const envelope = await prisma.envelope.findFirst({
     where: {
@@ -310,9 +308,10 @@ export const completeDocumentWithToken = async ({
 
   // Auto-insert all un-inserted date fields for V2 envelopes at completion time.
   if (envelope.internalVersion === 2 && uninsertedDateFields.length > 0) {
-    const formattedDate = DateTime.now()
-      .setZone(envelope.documentMeta?.timezone ?? DEFAULT_DOCUMENT_TIME_ZONE)
-      .toFormat(envelope.documentMeta?.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT);
+    const formattedDate = formatDateFieldStamp({
+      timezone: envelope.documentMeta?.timezone,
+      dateFormat: envelope.documentMeta?.dateFormat,
+    });
 
     const newDateFieldValues = {
       customText: formattedDate,

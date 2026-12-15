@@ -3,6 +3,7 @@ import { ZEnvelopeExpirationPeriod } from '@documenso/lib/constants/envelope-exp
 import { ZEnvelopeReminderSettings } from '@documenso/lib/constants/envelope-reminder';
 import { SUPPORTED_LANGUAGE_CODES } from '@documenso/lib/constants/i18n';
 import { isHttpUrl } from '@documenso/lib/utils/is-http-url';
+import { sanitizeTimeZone } from '@documenso/lib/utils/solidten-time';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { DocumentMetaSchema } from '@documenso/prisma/generated/zod/modelSchema/DocumentMetaSchema';
 import { msg } from '@lingui/core/macro';
@@ -57,8 +58,16 @@ export const ZDocumentSignatureSettingsSchema = z
 
 export type TDocumentSignatureSettings = z.infer<typeof ZDocumentSignatureSettingsSchema>;
 
+// Solid Ten Sign: the zone must be a real IANA zone. A free string used to be accepted and then
+// stamped "Invalid DateTime" into date fields. An empty string is still accepted: callers use it
+// for "not set", and the default applies. Stored rows are not re-checked here; the stamp code
+// falls back to UTC for them.
 export const ZDocumentMetaTimezoneSchema = z
   .string()
+  .trim()
+  .refine((value) => value === '' || sanitizeTimeZone(value) !== null, {
+    message: 'Must be a valid IANA time zone name, for example Etc/UTC or America/Los_Angeles',
+  })
   .describe('The timezone to use for date fields and signing the document. Example Etc/UTC, Australia/Melbourne');
 
 export type TDocumentMetaTimezone = z.infer<typeof ZDocumentMetaTimezoneSchema>;

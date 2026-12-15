@@ -19,7 +19,7 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '../../types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '../../utils/document-audit-logs';
 import { getAuditLogTypeHeading } from '../../utils/opened-by-signer';
 import { capCertificateText } from '../../utils/signer-input-limits';
-import { formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
+import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
 import { ensureFontLibrary } from './helpers';
 
 export type AuditLogRecipient = {
@@ -224,9 +224,12 @@ const renderOverviewCard = (options: RenderOverviewCardOptions) => {
     text: i18n._(envelope.deletedAt ? msg`Deleted` : DOCUMENT_STATUS[envelope.status].description).toUpperCase(),
     width: columnWidth,
   });
+  // Solid Ten Sign: a missing or invalid zone means every stamp (date fields included) is in UTC.
+  const documentTimeZone = sanitizeTimeZone(envelope.documentMeta?.timezone);
+
   const timeZoneLabel = renderOverviewCardLabels({
     label: i18n._(msg`Document time zone`),
-    text: sanitizeTimeZone(envelope.documentMeta?.timezone) ?? 'N/A',
+    text: documentTimeZone ? describeTimeZone(documentTimeZone) : i18n._(msg`Not set (UTC used)`),
     width: columnWidth,
     groupX: columnWidth + columnSpacing,
   });

@@ -8,7 +8,7 @@ import { filterAuditLogsForAudience } from '@documenso/lib/server-only/envelope-
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
-import { formatStampWithZone } from '@documenso/lib/utils/solidten-time';
+import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '@documenso/lib/utils/solidten-time';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
@@ -108,6 +108,8 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
 
   i18n.loadAndActivate({ locale: documentLanguage, messages });
 
+  const documentTimeZone = sanitizeTimeZone(document.documentMeta?.timezone);
+
   return (
     <div className="print-provider pointer-events-none mx-auto max-w-screen-md">
       <div className="mb-6 border-b pb-4">
@@ -163,7 +165,9 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
           <p>
             <span className="font-medium">{_(msg`Document time zone`)}</span>
 
-            <span className="mt-1 block break-words">{document.documentMeta?.timezone ?? 'N/A'}</span>
+            <span className="mt-1 block break-words">
+              {documentTimeZone ? describeTimeZone(documentTimeZone) : _(msg`Not set (UTC used)`)}
+            </span>
           </p>
 
           <div>

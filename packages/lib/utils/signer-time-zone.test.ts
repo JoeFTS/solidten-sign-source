@@ -101,3 +101,25 @@ describe('formatSignerTimeZoneSuffix', () => {
     expect(formatSignerTimeZoneSuffix(i18n, { type: 'DOCUMENT_RECIPIENT_COMPLETED', data: {} })).toBe('');
   });
 });
+
+describe('signer zone canonical form and labels', () => {
+  i18n.loadAndActivate({ locale: 'en', messages: {} });
+
+  it('prints an older, non-canonical stored zone in its canonical spelling', () => {
+    expect(
+      getSignerTimeZoneFromAuditLog({
+        type: 'DOCUMENT_RECIPIENT_COMPLETED',
+        data: { signerTimeZone: 'america/new_york' },
+      }),
+    ).toBe('America/New_York');
+  });
+
+  it('labels an Etc/GMT zone with its real offset', () => {
+    expect(
+      formatSignerTimeZoneSuffix(i18n, {
+        type: 'DOCUMENT_RECIPIENT_COMPLETED',
+        data: { signerTimeZone: 'Etc/GMT+5' },
+      }),
+    ).toBe(' (device time zone Etc/GMT+5 (UTC-5), reported by browser)');
+  });
+});

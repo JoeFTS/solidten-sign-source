@@ -1,7 +1,7 @@
 import type { I18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 
-import { sanitizeTimeZone } from './solidten-time';
+import { canonicalizeTimeZone, describeTimeZone } from './solidten-time';
 
 /**
  * Solid Ten Sign: the time zone a signer's browser reported when they finished signing.
@@ -12,7 +12,7 @@ import { sanitizeTimeZone } from './solidten-time';
  */
 export const readBrowserTimeZone = (): string | undefined => {
   try {
-    return sanitizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? undefined;
+    return canonicalizeTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone) ?? undefined;
   } catch {
     return undefined;
   }
@@ -20,7 +20,8 @@ export const readBrowserTimeZone = (): string | undefined => {
 
 /**
  * The signer's reported zone on a recipient's completed entry, or `null` (older documents, API).
- * Takes a loose shape so the certificate (which reads raw audit rows) can use it.
+ * Takes a loose shape so the certificate (which reads raw audit rows) can use it. The zone is
+ * returned in its canonical spelling, also for entries stored before it was canonicalised.
  */
 export const getSignerTimeZoneFromAuditLog = (auditLog: { type: string; data: unknown } | null | undefined) => {
   if (!auditLog || auditLog.type !== 'DOCUMENT_RECIPIENT_COMPLETED') {
@@ -31,7 +32,7 @@ export const getSignerTimeZoneFromAuditLog = (auditLog: { type: string; data: un
     return null;
   }
 
-  return sanitizeTimeZone(auditLog.data.signerTimeZone);
+  return canonicalizeTimeZone(auditLog.data.signerTimeZone);
 };
 
 /**
@@ -39,7 +40,13 @@ export const getSignerTimeZoneFromAuditLog = (auditLog: { type: string; data: un
  * Empty for every other entry and for older entries.
  */
 export const formatSignerTimeZoneSuffix = (i18n: I18n, auditLog: { type: string; data: unknown }) => {
-  const zone = getSignerTimeZoneFromAuditLog(auditLog);
+  const storedZone = getSignerTimeZoneFromAuditLog(auditLog);
 
-  return zone ? i18n._(msg` (device time zone ${zone}, reported by browser)`) : '';
+  if (!storedZone) {
+    return '';
+  }
+
+  const zone = describeTimeZone(storedZone);
+
+  return i18n._(msg` (device time zone ${zone}, reported by browser)`);
 };

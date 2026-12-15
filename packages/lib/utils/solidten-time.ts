@@ -1,5 +1,7 @@
 import { DateTime, IANAZone } from 'luxon';
 
+import { DEFAULT_DOCUMENT_TIME_ZONE, TIME_ZONES } from '../constants/time-zones';
+
 /**
  * Solid Ten Sign: time stamps on the signing certificate and the audit-log PDF.
  *
@@ -60,6 +62,83 @@ export const sanitizeTimeZone = (value: unknown): string | null => {
   }
 
   return zone;
+};
+
+/**
+ * The zone a date field is stamped in: the document zone when it is a real IANA zone, otherwise
+ * the default (UTC). A stored zone that is not valid (older rows, or a value an API caller set
+ * before the zone was validated) must never print "Invalid DateTime" into a signed document.
+ */
+export const resolveDocumentTimeZone = (value: unknown): string =>
+  sanitizeTimeZone(value) ?? DEFAULT_DOCUMENT_TIME_ZONE;
+
+const OFFERED_ZONES_BY_LOWER_CASE = new Map(TIME_ZONES.map((zone) => [zone.toLowerCase(), zone]));
+
+const findOfferedZone = (zone: string) => OFFERED_ZONES_BY_LOWER_CASE.get(zone.toLowerCase()) ?? null;
+
+/**
+ * A valid zone in a clean spelling, or `null`. Used for the zone a signer's browser reports,
+ * before it is stored and before it is printed.
+ *
+ * - A zone from the app's own list (current IANA names) is returned in that spelling, whatever its
+ *   case: "america/new_york" becomes "America/New_York".
+ * - An old link name that the runtime maps to a listed zone gets that zone: "US/Eastern" becomes
+ *   "America/New_York".
+ * - Any other valid zone keeps its name, with the runtime's case when only the case differs.
+ *
+ * The runtime's own canonical id is not used as is: Node and browsers can return older CLDR names
+ * ("Asia/Calcutta" for "Asia/Kolkata"), which would make a correct name worse.
+ */
+export const canonicalizeTimeZone = (value: unknown): string | null => {
+  const zone = sanitizeTimeZone(value);
+
+  if (!zone) {
+    return null;
+  }
+
+  const offered = findOfferedZone(zone);
+
+  if (offered) {
+    return offered;
+  }
+
+  let resolved: string | null = null;
+
+  try {
+    resolved = sanitizeTimeZone(new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone);
+  } catch {
+    resolved = null;
+  }
+
+  if (!resolved) {
+    return zone;
+  }
+
+  const offeredResolved = findOfferedZone(resolved);
+
+  if (offeredResolved) {
+    return offeredResolved;
+  }
+
+  return resolved.toLowerCase() === zone.toLowerCase() ? resolved : zone;
+};
+
+const ETC_GMT_ZONE_PATTERN = /^Etc\/GMT([+-])(\d{1,2})$/;
+
+/**
+ * A zone name for people. "Etc/GMT+5" means UTC-5 (the POSIX sign is inverted), so these zones
+ * get the real offset added: "Etc/GMT+5 (UTC-5)". Every other zone is returned unchanged.
+ */
+export const describeTimeZone = (zone: string): string => {
+  const match = ETC_GMT_ZONE_PATTERN.exec(zone);
+
+  if (!match || match[2] === '0') {
+    return zone;
+  }
+
+  const offsetSign = match[1] === '+' ? '-' : '+';
+
+  return `${zone} (UTC${offsetSign}${match[2]})`;
 };
 
 const isUtcZone = (zone: string) => UTC_ZONE_NAMES.has(zone.toLowerCase());

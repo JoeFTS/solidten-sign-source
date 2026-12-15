@@ -21,7 +21,7 @@ import type { TInPersonHostMarker } from '../../types/solidten-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
 import { formatInPersonHost } from '../../utils/in-person-audit';
 import { capCertificateText, NAME_FIELD_MAX_LENGTH, TYPED_SIGNATURE_MAX_LENGTH } from '../../utils/signer-input-limits';
-import { formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
+import { describeTimeZone, formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
 import { getFirstSigningLinkDelivery, getSigningLinkChannel } from '../../utils/sms/certificate';
 import { loadStoredSignatureImage } from './assert-signature-image';
 import { ensureFontLibrary } from './helpers';
@@ -112,6 +112,8 @@ type RenderLabelAndTextOptions = {
   y?: number;
   labelFill?: string;
   valueFill?: string;
+  /** Solid Ten Sign: start the value under the label, with the full width (long names). */
+  valueOnNewLine?: boolean;
 };
 
 const renderLabelAndText = (options: RenderLabelAndTextOptions) => {
@@ -136,10 +138,12 @@ const renderLabelAndText = (options: RenderLabelAndTextOptions) => {
 
   group.add(label);
 
+  const valueOnNewLine = options.valueOnNewLine === true;
+
   const value = new Konva.Text({
-    x: label.width(),
-    y: 0,
-    width: width - label.width(),
+    x: valueOnNewLine ? 0 : label.width(),
+    y: valueOnNewLine ? label.height() : 0,
+    width: valueOnNewLine ? width : width - label.width(),
     fontFamily: 'Inter',
     // Solid Ten Sign (audit 2, A2-3): bounded text layout in the app process (decline reason).
     text: capCertificateText(options.text),
@@ -435,6 +439,7 @@ const renderColumnThree = (options: RenderColumnOptions) => {
     value: string;
     labelFill?: string;
     valueFill?: string;
+    valueOnNewLine?: boolean;
   };
 
   // Solid Ten Sign: every time is shown in the document's time zone, then UTC on its own line.
@@ -487,8 +492,11 @@ const renderColumnThree = (options: RenderColumnOptions) => {
   if (signerTimeZone) {
     itemsToRender.push({
       label: i18n._(msg`Signer's device time zone`),
-      // The note goes on its own line so the zone name gets the full width of the narrow column.
-      value: `${signerTimeZone}\n${i18n._(msg`(reported by browser)`)}`,
+      // The zone name starts under the label so it gets the full column width and is not split
+      // mid-word (a long name such as America/Argentina/Buenos_Aires stays searchable in the PDF).
+      // "Etc/GMT+5" gets its real offset: "Etc/GMT+5 (UTC-5)".
+      value: `${describeTimeZone(signerTimeZone)}\n${i18n._(msg`(reported by browser)`)}`,
+      valueOnNewLine: true,
     });
   }
 
@@ -521,6 +529,7 @@ const renderColumnThree = (options: RenderColumnOptions) => {
       y: column.getClientRect().height + (index === 0 ? 0 : 8),
       labelFill: item.labelFill,
       valueFill: item.valueFill,
+      valueOnNewLine: item.valueOnNewLine,
     });
     column.add(labelAndText);
   }

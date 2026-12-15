@@ -1,9 +1,8 @@
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { useThrottleFn } from '@documenso/lib/client-only/hooks/use-throttle-fn';
-import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
+import { formatDateFieldStamp } from '@documenso/lib/constants/date-formats';
 import { APP_I18N_OPTIONS } from '@documenso/lib/constants/i18n';
 import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { AppError } from '@documenso/lib/errors/app-error';
 import { ZDirectTemplateEmbedDataSchema } from '@documenso/lib/types/embed-direct-template-schema';
 import { isFieldUnsignedAndRequired, isRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
@@ -37,7 +36,6 @@ import {
   type Signature,
 } from '@prisma/client';
 import { LucideChevronDown, LucideChevronUp } from 'lucide-react';
-import { DateTime } from 'luxon';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -138,9 +136,10 @@ export const EmbedDirectTemplateClientPage = ({
         }
 
         if (field.type === FieldType.DATE) {
-          newField.customText = DateTime.now()
-            .setZone(metadata?.timezone ?? DEFAULT_DOCUMENT_TIME_ZONE)
-            .toFormat(metadata?.dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT);
+          newField.customText = formatDateFieldStamp({
+            timezone: metadata?.timezone,
+            dateFormat: metadata?.dateFormat,
+          });
         }
 
         return newField;

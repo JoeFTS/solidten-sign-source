@@ -15,12 +15,12 @@ import {
   SigningStatus,
   WebhookTriggerEvents,
 } from '@prisma/client';
-import { DateTime } from 'luxon';
 import pMap from 'p-map';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { checkFieldValue, representationForVersion } from '../../advanced-fields-validation/field-value-rules';
 import { getReadOnlyIdentityValue } from '../../advanced-fields-validation/read-only-identity-value';
+import { formatDateFieldStamp } from '../../constants/date-formats';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '../../types/document-audit-logs';
@@ -506,7 +506,10 @@ export const createDocumentFromDirectTemplate = async ({
       }
 
       if (templateField.type === FieldType.DATE) {
-        customText = DateTime.now().setZone(derivedDocumentMeta.timezone).toFormat(derivedDocumentMeta.dateFormat);
+        customText = formatDateFieldStamp({
+          timezone: derivedDocumentMeta.timezone,
+          dateFormat: derivedDocumentMeta.dateFormat,
+        });
       }
 
       if (isSignatureField && !signatureImageAsBase64 && !typedSignature) {

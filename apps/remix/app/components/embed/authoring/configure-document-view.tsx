@@ -1,6 +1,6 @@
 import { DEFAULT_DOCUMENT_DATE_FORMAT } from '@documenso/lib/constants/date-formats';
-import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones';
 import { ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
+import { resolveDocumentTimeZone } from '@documenso/lib/utils/solidten-time';
 import { Button } from '@documenso/ui/primitives/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
 import { Input } from '@documenso/ui/primitives/input';
@@ -56,7 +56,8 @@ export const ConfigureDocumentView = ({
         distributionMethod: defaultValues?.meta?.distributionMethod || DocumentDistributionMethod.EMAIL,
         emailSettings: defaultValues?.meta?.emailSettings || ZDocumentEmailSettingsSchema.parse({}),
         dateFormat: defaultValues?.meta?.dateFormat || DEFAULT_DOCUMENT_DATE_FORMAT,
-        timezone: defaultValues?.meta?.timezone || DEFAULT_DOCUMENT_TIME_ZONE,
+        // Solid Ten Sign: a zone that is not valid would block the form (and the API refuses it).
+        timezone: resolveDocumentTimeZone(defaultValues?.meta?.timezone),
         redirectUrl: defaultValues?.meta?.redirectUrl || '',
         language: defaultValues?.meta?.language || 'en',
         signatureTypes: defaultValues?.meta?.signatureTypes || [],

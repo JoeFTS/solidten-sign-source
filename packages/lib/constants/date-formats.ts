@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 
-import { DEFAULT_DOCUMENT_TIME_ZONE } from './time-zones';
+import { resolveDocumentTimeZone } from '../utils/solidten-time';
 
 export const DEFAULT_DOCUMENT_DATE_FORMAT = 'yyyy-MM-dd hh:mm a';
 
@@ -185,6 +185,21 @@ export const DATE_FORMATS = [
  */
 export const dateFormatHasZone = (dateFormat: string): boolean => /[zZ]/.test(dateFormat.replace(/'[^']*'/g, ''));
 
+type FormatDateFieldStampOptions = {
+  timezone: string | null | undefined;
+  dateFormat: string | null | undefined;
+  /** The instant to stamp. Defaults to now. */
+  now?: DateTime;
+};
+
+/**
+ * Solid Ten Sign: the text a date field gets when it is signed. Every place that stamps a date
+ * field uses this, so a stored zone that is not valid falls back to UTC instead of printing
+ * "Invalid DateTime" into the document.
+ */
+export const formatDateFieldStamp = ({ timezone, dateFormat, now = DateTime.now() }: FormatDateFieldStampOptions) =>
+  now.setZone(resolveDocumentTimeZone(timezone)).toFormat(dateFormat || DEFAULT_DOCUMENT_DATE_FORMAT);
+
 type ConvertToLocalSystemFormatOptions = {
   customText: string;
   dateFormat: string | null | undefined;
@@ -197,7 +212,8 @@ export const convertToLocalSystemFormat = ({
   timezone,
 }: ConvertToLocalSystemFormatOptions): string => {
   const coalescedDateFormat = dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT;
-  const coalescedTimezone = timezone ?? DEFAULT_DOCUMENT_TIME_ZONE;
+  // Solid Ten Sign: the same zone the stamp was written in (UTC when the stored zone is not valid).
+  const coalescedTimezone = resolveDocumentTimeZone(timezone);
 
   // Solid Ten Sign: a value that names its own zone ("... PM PST") needs no conversion, and luxon
   // cannot parse zone names back (`ZZZZ`), so it is shown exactly as stamped.
