@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { convertToLocalSystemFormat, formatDateFieldStamp } from '../constants/date-formats';
 import { TIME_ZONES } from '../constants/time-zones';
 import { ZDocumentMetaTimezoneSchema, ZDocumentMetaUpdateSchema } from '../types/document-meta';
-import { extractDerivedDocumentMeta } from './document';
+import { extractDerivedDocumentMeta, resolveDirectTemplateStampMeta } from './document';
 import { generateDefaultOrganisationSettings } from './organisations';
 import {
   formatScheduledSendTime,
@@ -30,6 +30,7 @@ import {
   readBrowserTimeZone,
   repairStoredDefaultTimeZone,
   repairStoredTimeZone,
+  resolveDirectTemplateTimeZone,
   resolveDocumentTimeZone,
   resolveFirstSetTimeZone,
   resolveRuntimeDisplayTimeZone,
@@ -375,6 +376,93 @@ describe('new documents and team settings', () => {
     );
     expect(extractDerivedTeamSettings(organisation, { ...team, documentTimezone: 'Asia/Tokyo' }).documentTimezone).toBe(
       'Asia/Tokyo',
+    );
+  });
+});
+
+describe('direct-template links: the preview zone is the stamp zone (r4 L-1)', () => {
+  const settings = generateDefaultOrganisationSettings();
+
+  // Template zone set / not set (null, undefined, '', blank) / not valid (in the DB) x team default set / unset.
+  const cases: Array<[string | null | undefined, string | null, string]> = [
+    ['Asia/Kolkata', 'America/Los_Angeles', 'Asia/Kolkata'],
+    ['Asia/Kolkata', null, 'Asia/Kolkata'],
+    ['asia/calcutta', 'America/Los_Angeles', 'Asia/Kolkata'],
+    [null, 'America/Los_Angeles', 'America/Los_Angeles'],
+    [null, null, 'Etc/UTC'],
+    [undefined, 'America/Los_Angeles', 'America/Los_Angeles'],
+    [undefined, null, 'Etc/UTC'],
+    ['', 'America/Los_Angeles', 'America/Los_Angeles'],
+    ['', null, 'Etc/UTC'],
+    ['   ', 'America/Los_Angeles', 'America/Los_Angeles'],
+    ['PST', 'America/Los_Angeles', 'Etc/UTC'],
+    ['PST', null, 'Etc/UTC'],
+    ['Not/AZone', 'America/Los_Angeles', 'Etc/UTC'],
+    ['BST', null, 'Etc/UTC'],
+  ];
+
+  it.each(cases)('template %j, team default %j -> %s', (templateZone, teamDefault, expected) => {
+    expect(resolveDirectTemplateTimeZone(templateZone, { documentTimezone: teamDefault })).toBe(expected);
+  });
+
+  it.each(
+    cases,
+  )('the helper equals the old server computation for template %j, team default %j', (templateZone, teamDefault) => {
+    const teamSettings = { ...settings, documentTimezone: teamDefault };
+    // What createDocumentFromDirectTemplate computed before r5 (repaired template zone, then the
+    // settings), with and without a documentMeta row.
+    const oldServerZone = extractDerivedDocumentMeta(teamSettings, {
+      timezone: templateZone === undefined ? undefined : repairStoredTimeZone(templateZone),
+    }).timezone;
+
+    expect(resolveDirectTemplateTimeZone(templateZone, teamSettings)).toBe(oldServerZone);
+    expect(
+      extractDerivedDocumentMeta(teamSettings, {
+        ...resolveDirectTemplateStampMeta({ timezone: templateZone }, teamSettings),
+      }).timezone,
+    ).toBe(oldServerZone);
+  });
+
+  it('a missing documentMeta row gives the team default, as the server did with no meta', () => {
+    const teamSettings = { ...settings, documentTimezone: 'America/Los_Angeles' };
+
+    expect(resolveDirectTemplateStampMeta(null, teamSettings).timezone).toBe(
+      extractDerivedDocumentMeta(teamSettings, null).timezone,
+    );
+    expect(resolveDirectTemplateStampMeta(undefined, teamSettings).timezone).toBe('America/Los_Angeles');
+  });
+
+  it('the date format falls through to the team default the same way', () => {
+    const teamSettings = { ...settings, documentDateFormat: 'dd/MM/yyyy', documentTimezone: null };
+
+    expect(resolveDirectTemplateStampMeta({ dateFormat: null }, teamSettings).dateFormat).toBe('dd/MM/yyyy');
+    expect(resolveDirectTemplateStampMeta({ dateFormat: '' }, teamSettings).dateFormat).toBe('dd/MM/yyyy');
+    expect(resolveDirectTemplateStampMeta({ dateFormat: 'yyyy-MM-dd' }, teamSettings).dateFormat).toBe('yyyy-MM-dd');
+    expect(resolveDirectTemplateStampMeta(null, teamSettings).dateFormat).toBe(
+      extractDerivedDocumentMeta(teamSettings, null).dateFormat,
+    );
+  });
+
+  it('the preview stamp and the server stamp give the same text at the same moment', () => {
+    const now = DateTime.fromISO('2026-12-15T05:10:00Z');
+    const teamSettings = { ...settings, documentTimezone: 'America/Los_Angeles', documentDateFormat: 'yyyy-MM-dd' };
+
+    for (const templateZone of [null, '', 'Asia/Kolkata', 'PST']) {
+      const preview = resolveDirectTemplateStampMeta({ timezone: templateZone, dateFormat: null }, teamSettings);
+      const serverMeta = extractDerivedDocumentMeta(teamSettings, {
+        timezone: templateZone,
+        dateFormat: null,
+        ...resolveDirectTemplateStampMeta({ timezone: templateZone, dateFormat: null }, teamSettings),
+      });
+
+      expect(formatDateFieldStamp({ ...preview, now })).toBe(
+        formatDateFieldStamp({ timezone: serverMeta.timezone, dateFormat: serverMeta.dateFormat, now }),
+      );
+    }
+
+    // 05:10 UTC is still the previous day in Los Angeles: a template with no zone stamps that day.
+    expect(formatDateFieldStamp({ ...resolveDirectTemplateStampMeta({ timezone: '' }, teamSettings), now })).toBe(
+      '2026-12-14',
     );
   });
 });

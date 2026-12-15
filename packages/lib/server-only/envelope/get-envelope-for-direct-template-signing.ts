@@ -4,6 +4,7 @@ import { match } from 'ts-pattern';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { DocumentAccessAuth, type TDocumentAuthMethods } from '../../types/document-auth';
+import { resolveDirectTemplateStampMeta } from '../../utils/document';
 import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getContentsMissingImages } from '../../utils/envelope-content';
 import { getRecipientsWithMissingFields, isDirectLinkSignerMissing } from '../../utils/recipients';
@@ -183,7 +184,16 @@ export const getEnvelopeForDirectTemplateSigning = async ({
       };
 
   return ZEnvelopeForSigningResponse.parse({
-    envelope,
+    // Solid Ten Sign: the page previews the date, and describes its zone, with the zone and date
+    // format the document will be stamped with (`createDocumentFromDirectTemplate` uses the same
+    // helper). A template zone that is not set falls through to the team/organisation default.
+    envelope: {
+      ...envelope,
+      documentMeta: {
+        ...envelope.documentMeta,
+        ...resolveDirectTemplateStampMeta(envelope.documentMeta, settings),
+      },
+    },
     recipient: {
       ...recipient,
       directToken: envelope.directLink?.token || '',

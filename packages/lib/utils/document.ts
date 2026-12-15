@@ -10,7 +10,7 @@ import { mapSecondaryIdToDocumentId } from './envelope';
 import { mapRecipientToLegacyRecipient } from './recipients';
 import { resolveStInitialReplyTo } from './st-email-reply-to';
 import { withLinkOnlyFrom } from './st-link-only';
-import { pickFirstSetTimeZone } from './time-zone';
+import { pickFirstSetTimeZone, resolveDirectTemplateTimeZone } from './time-zone';
 
 export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | DocumentStatus) => {
   const status = typeof document === 'string' ? document : document.status;
@@ -19,6 +19,15 @@ export const isDocumentCompleted = (document: Pick<Envelope, 'status'> | Documen
     status === DocumentStatus.COMPLETED || status === DocumentStatus.REJECTED || status === DocumentStatus.CANCELLED
   );
 };
+
+/**
+ * Solid Ten Sign: the date format a new document gets: the given (template or override) format
+ * when it is set, else the merged team/organisation default. `extractDerivedDocumentMeta` uses it.
+ */
+const resolveDerivedDateFormat = (
+  dateFormat: string | null | undefined,
+  settings: { documentDateFormat: string },
+): string => dateFormat || settings.documentDateFormat;
 
 /**
  * Extracts the derived document meta which should be used when creating a document
@@ -53,7 +62,7 @@ export const extractDerivedDocumentMeta = (
     // (getTeamSettings) and the template zone before they get here, and repairs the result again
     // where it stores it.
     timezone: pickFirstSetTimeZone(meta.timezone, settings.documentTimezone),
-    dateFormat: meta.dateFormat || settings.documentDateFormat,
+    dateFormat: resolveDerivedDateFormat(meta.dateFormat, settings),
     message: meta.message || null,
     subject: meta.subject || null,
     redirectUrl: meta.redirectUrl || null,
@@ -88,6 +97,20 @@ export const extractDerivedDocumentMeta = (
     signingChannel: meta.signingChannel ?? null,
   } satisfies Omit<DocumentMeta, 'id'>;
 };
+
+/**
+ * Solid Ten Sign: the zone and date format a document made from a direct-template link is stamped
+ * with. `createDocumentFromDirectTemplate` stamps with these values, and the direct-link pages (v1,
+ * v2, embedded) get the same values for their date preview and tooltip. The zone comes from the
+ * time zone module (`resolveDirectTemplateTimeZone`).
+ */
+export const resolveDirectTemplateStampMeta = (
+  templateMeta: { timezone?: string | null; dateFormat?: string | null } | null | undefined,
+  settings: { documentTimezone: string | null; documentDateFormat: string },
+): { timezone: string; dateFormat: string } => ({
+  timezone: resolveDirectTemplateTimeZone(templateMeta?.timezone, settings),
+  dateFormat: resolveDerivedDateFormat(templateMeta?.dateFormat, settings),
+});
 
 /**
  * Map an envelope to a legacy document lite response entity.

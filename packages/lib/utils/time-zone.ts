@@ -278,6 +278,18 @@ export const resolveFirstSetTimeZone = (...candidates: unknown[]): string => {
 export const pickFirstSetTimeZone = (...candidates: unknown[]): string => resolveFirstSetTimeZone(...candidates);
 
 /**
+ * Role 2 (table only). The zone a document made from a direct-template link is stamped in: the
+ * template zone when it is set (repaired: one that is not valid gives Etc/UTC), else the merged
+ * team/organisation default zone, else Etc/UTC. The server stamps the document with it
+ * (`createDocumentFromDirectTemplate`), and the direct-link pages get the same value for their date
+ * preview and tooltip, so the preview and the signed document cannot disagree.
+ */
+export const resolveDirectTemplateTimeZone = (
+  templateZone: string | null | undefined,
+  settings: { documentTimezone?: string | null },
+): string => resolveFirstSetTimeZone(repairStoredTimeZone(templateZone), settings.documentTimezone);
+
+/**
  * Role 2 (table only). The zone a document's times are stamped in: the canonical zone, or Etc/UTC
  * when it is not set or not valid. A stored zone that is not valid must never print
  * "Invalid DateTime" into a signed document. To compute times with it, pass the result through

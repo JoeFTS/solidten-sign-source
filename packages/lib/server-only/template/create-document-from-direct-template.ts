@@ -35,7 +35,7 @@ import { getFileServerSide } from '../../universal/upload/get-file.server';
 import { putPdfFileServerSide } from '../../universal/upload/put-file.server';
 import { isRequiredField } from '../../utils/advanced-fields-helpers';
 import { describeFieldForUserAtStart } from '../../utils/describe-field';
-import { extractDerivedDocumentMeta } from '../../utils/document';
+import { extractDerivedDocumentMeta, resolveDirectTemplateStampMeta } from '../../utils/document';
 import type { CreateDocumentAuditLogDataResponse } from '../../utils/document-audit-logs';
 import { createDocumentAuditLogData } from '../../utils/document-audit-logs';
 import {
@@ -58,7 +58,6 @@ import {
 } from '../../utils/recipients';
 import { sanitizeSingleLineText } from '../../utils/safe-text';
 import { isSignatureImageValue, splitSignatureValue } from '../../utils/split-signature-value';
-import { repairStoredTimeZone } from '../../utils/time-zone';
 import { assertTemplateActionAuthCopyAllowed } from '../auth/assert-action-auth-allowed';
 import { loadContentImages } from '../data-content/load-content-images';
 import { sendDocument } from '../document/send-document';
@@ -374,16 +373,16 @@ export const createDocumentFromDirectTemplate = async ({
     strict: false,
   });
 
-  // Solid Ten Sign: the template zone is repaired on the server before it is copied (an older zone
-  // that is not valid becomes Etc/UTC; a valid one gets its canonical spelling).
+  // Solid Ten Sign: the zone and date format come from `resolveDirectTemplateStampMeta`, the same
+  // helper that gives the direct-link pages their date preview and tooltip. The template zone is
+  // repaired (an older zone that is not valid becomes Etc/UTC; a valid one gets its canonical
+  // spelling); a template zone that is not set falls through to the team/organisation default.
   const derivedDocumentMeta = extractDerivedDocumentMeta(
     settings,
-    directTemplateEnvelope.documentMeta
-      ? {
-          ...directTemplateEnvelope.documentMeta,
-          timezone: repairStoredTimeZone(directTemplateEnvelope.documentMeta.timezone),
-        }
-      : directTemplateEnvelope.documentMeta,
+    {
+      ...directTemplateEnvelope.documentMeta,
+      ...resolveDirectTemplateStampMeta(directTemplateEnvelope.documentMeta, settings),
+    },
     signatureLevel,
   );
 
