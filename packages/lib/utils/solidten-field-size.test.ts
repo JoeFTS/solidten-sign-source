@@ -2,12 +2,14 @@ import { FieldType } from '@prisma/client';
 import { describe, expect, it } from 'vitest';
 
 import type { TFieldMetaSchema } from '../types/field-meta';
+import { FIELD_META_DEFAULT_VALUES, ZFieldMetaSchema, ZSignatureFieldMeta } from '../types/field-meta';
 
 import {
   getNextFieldFontSize,
   getSolidTenNewFieldMeta,
   getSolidTenNewFieldPercentSize,
   keepFieldOverflowMeta,
+  keepSignatureFitMeta,
   planFieldFontSizeStep,
 } from './solidten-field-size';
 
@@ -209,5 +211,55 @@ describe('overflow of new one-line fields', () => {
       type: 'name',
       fontSize: 13,
     });
+  });
+});
+
+describe('box fit of new signature fields', () => {
+  it('marks a new signature field, and no other type', () => {
+    const signatureMeta = getSolidTenNewFieldMeta(FieldType.SIGNATURE);
+
+    expect(signatureMeta?.type === 'signature' && signatureMeta.stSignatureFit).toBe('box');
+    expect(getSolidTenNewFieldMeta(FieldType.NAME)).not.toHaveProperty('stSignatureFit');
+    expect(getSolidTenNewFieldMeta(FieldType.FREE_SIGNATURE)).toBeUndefined();
+  });
+
+  it('does not change the shared upstream defaults', () => {
+    getSolidTenNewFieldMeta(FieldType.SIGNATURE);
+
+    expect(FIELD_META_DEFAULT_VALUES[FieldType.SIGNATURE]).not.toHaveProperty('stSignatureFit');
+  });
+
+  it('survives the zod schemas used by save, autosave, duplicate and template use', () => {
+    const stored = getSolidTenNewFieldMeta(FieldType.SIGNATURE);
+
+    expect(ZFieldMetaSchema.parse(stored)).toMatchObject({ type: 'signature', stSignatureFit: 'box' });
+    expect(ZSignatureFieldMeta.parse({ type: 'signature', stSignatureFit: 'box' }).stSignatureFit).toBe('box');
+    expect(ZSignatureFieldMeta.parse({ type: 'signature' })).not.toHaveProperty('stSignatureFit');
+  });
+
+  it('keeps the marker through a side panel edit and a size step', () => {
+    const stored = meta({ type: 'signature', fontSize: 14, overflow: 'auto', stSignatureFit: 'box' });
+
+    expect(keepSignatureFitMeta(stored, { type: 'signature', fontSize: 16, overflow: 'auto' })).toEqual({
+      type: 'signature',
+      fontSize: 16,
+      overflow: 'auto',
+      stSignatureFit: 'box',
+    });
+    expect(
+      keepSignatureFitMeta(meta({ type: 'signature', fontSize: 14 }), { type: 'signature', fontSize: 16 }),
+    ).toEqual({
+      type: 'signature',
+      fontSize: 16,
+    });
+    expect(keepSignatureFitMeta(stored, { type: 'name', fontSize: 12 })).toEqual({ type: 'name', fontSize: 12 });
+
+    const step = planFieldFontSizeStep(
+      { type: FieldType.SIGNATURE, ...box(100, 100, 72, 15), fieldMeta: stored },
+      'larger',
+      LETTER,
+    );
+
+    expect(step?.fieldMeta).toMatchObject({ stSignatureFit: 'box', fontSize: 15 });
   });
 });

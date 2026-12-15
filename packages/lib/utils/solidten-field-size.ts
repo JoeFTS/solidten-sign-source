@@ -199,6 +199,8 @@ export const getSolidTenNewFieldMeta = (type: FieldType): TFieldMetaSchema => {
 
   if (fieldMeta?.type === 'signature') {
     fieldMeta.fontSize = SOLIDTEN_NEW_SIGNATURE_FONT_SIZE;
+    // The signature is fitted inside the box the sender placed (see ZSolidTenSignatureFit).
+    fieldMeta.stSignatureFit = 'box';
   }
 
   if (fieldMeta && NEW_FIELD_AUTO_OVERFLOW_TYPES.has(type)) {
@@ -219,6 +221,27 @@ export const keepFieldOverflowMeta = <T>(previous: TFieldMetaSchema | null | und
   }
 
   return { ...next, overflow: previous.overflow };
+};
+
+/**
+ * The signature side panel form sends only its own values (font size, overflow), which would
+ * drop the box-fit marker a new signature field starts with. Keeps the stored marker when the
+ * next meta is still a signature meta and does not mention it.
+ */
+export const keepSignatureFitMeta = <T>(previous: TFieldMetaSchema | null | undefined, next: T): T => {
+  if (
+    previous?.type !== 'signature' ||
+    !previous.stSignatureFit ||
+    !next ||
+    typeof next !== 'object' ||
+    !('type' in next) ||
+    next.type !== 'signature' ||
+    'stSignatureFit' in next
+  ) {
+    return next;
+  }
+
+  return { ...next, stSignatureFit: previous.stSignatureFit };
 };
 
 /**

@@ -10,6 +10,7 @@ import type { TRecipientAccessAuth } from '@documenso/lib/types/document-auth';
 import { isTspEnvelope } from '@documenso/lib/types/signature-level';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { isCalculatedField } from '@documenso/lib/utils/field-conditions';
+import { readBrowserTimeZone } from '@documenso/lib/utils/signer-time-zone';
 import { trpc } from '@documenso/trpc/react';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { useLingui } from '@lingui/react/macro';
@@ -219,6 +220,7 @@ export const EnvelopeSignerCompleteDialog = () => {
         accessAuthOptions,
         recipientOverride: recipientDetails,
         ...(nextSigner?.email && nextSigner?.name ? { nextSigner } : {}),
+        signerTimeZone: readBrowserTimeZone(),
       });
 
       // TSP envelopes can't be completed via the SES path; the mutation returns

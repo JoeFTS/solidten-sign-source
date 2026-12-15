@@ -4,6 +4,8 @@ import {
   findEnlargeableInk,
   findInkBounds,
   fitSignatureInk,
+  fitSignatureInkInBox,
+  fitSignatureTextFontSize,
   getCachedImageScan,
   getTransparentBorderShare,
 } from './solidten-signature-ink';
@@ -208,6 +210,133 @@ describe('fitSignatureInk', () => {
 
     const right = layoutFor(PAD_INK, { x: PAGE.width - 72, y: 400, width: 72, height: 15 });
     expect(PAGE.width - 72 + right.x + right.width).toBeLessThanOrEqual(PAGE.width + 1e-9);
+  });
+});
+
+describe('fitSignatureInkInBox (box-fit fields)', () => {
+  const EPS = 1e-9;
+
+  const expectInsideBox = (
+    layout: { x: number; y: number; width: number; height: number },
+    box: { width: number; height: number },
+  ) => {
+    expect(layout.x).toBeGreaterThanOrEqual(-EPS);
+    expect(layout.y).toBeGreaterThanOrEqual(-EPS);
+    expect(layout.x + layout.width).toBeLessThanOrEqual(box.width + EPS);
+    expect(layout.y + layout.height).toBeLessThanOrEqual(box.height + EPS);
+  };
+
+  it('fits a typical signature wholly inside the 72 x 15 default box, on the line, centred', () => {
+    const box = { width: 72, height: 15 };
+    const layout = fitSignatureInkInBox({ source: PAD, ink: PAD_INK, box, padding: 0.5, maxZoom: 3 });
+
+    expectInsideBox(layout, box);
+    // The ink (aspect 3.45) is height-limited: it fills the padded height.
+    expect(layout.height).toBeCloseTo(14, 5);
+    expect(layout.width / layout.height).toBeCloseTo(PAD_INK.width / PAD_INK.height, 5);
+    expect(layout.y + layout.height).toBeCloseTo(14.5, 5);
+    expect(layout.x + layout.width / 2).toBeCloseTo(36, 5);
+    expect(layout.crop).toEqual(PAD_INK);
+  });
+
+  it('keeps the ink inside a wide flat box, a tall narrow box and a tiny box', () => {
+    const boxes = [
+      { width: 300, height: 14 },
+      { width: 40, height: 60 },
+      { width: 36, height: 12 },
+      { width: 4, height: 2 },
+    ];
+
+    for (const box of boxes) {
+      const layout = fitSignatureInkInBox({ source: PAD, ink: PAD_INK, box });
+
+      expectInsideBox(layout, box);
+      expect(layout.width / layout.height).toBeCloseTo(PAD_INK.width / PAD_INK.height, 5);
+    }
+
+    const tall = fitSignatureInkInBox({ source: PAD, ink: PAD_INK, box: { width: 40, height: 60 } });
+
+    // Width-limited: the ink fills the padded width and sits on the bottom of the box.
+    expect(tall.width).toBeCloseTo(39, 5);
+    expect(tall.y + tall.height).toBeCloseTo(59.5, 5);
+  });
+
+  it('keeps a very flat or very tall ink inside the box', () => {
+    const box = { width: 72, height: 15 };
+
+    expectInsideBox(fitSignatureInkInBox({ source: PAD, ink: { x: 0, y: 190, width: 900, height: 20 }, box }), box);
+    expectInsideBox(fitSignatureInkInBox({ source: PAD, ink: { x: 400, y: 0, width: 30, height: 400 }, box }), box);
+  });
+
+  it('does not blow a tiny scribble up past the zoom limit', () => {
+    const box = { width: 72, height: 15 };
+    const ink = { x: 400, y: 200, width: 20, height: 10 };
+    const layout = fitSignatureInkInBox({ source: PAD, ink, box, padding: 0.5, maxZoom: 3 });
+    const wholeImageScale = Math.min(71 / PAD.width, 14 / PAD.height);
+
+    expect(layout.height).toBeCloseTo(10 * wholeImageScale * 3, 5);
+    expectInsideBox(layout, box);
+  });
+
+  it('leaves the final38 layout of an unmarked field unchanged', () => {
+    // The same inputs as the final38 tests: unmarked fields still go through fitSignatureInk.
+    const layout = fitSignatureInk({
+      source: PAD,
+      ink: PAD_INK,
+      box: BOX,
+      page: PAGE,
+      upstreamScale: upstreamScaleFor(BOX),
+    });
+
+    expect(layout?.height).toBeCloseTo(33, 5);
+    expect((layout?.y ?? 0) + (layout?.height ?? 0)).toBeCloseTo(15, 5);
+  });
+});
+
+describe('fitSignatureTextFontSize (box-fit fields)', () => {
+  it('keeps the field font size when the name fits', () => {
+    expect(
+      fitSignatureTextFontSize({ fontSize: 14, measured: { width: 50, height: 14 }, box: { width: 72, height: 15 } }),
+    ).toBe(14);
+  });
+
+  it('never grows the font above the field font size', () => {
+    expect(
+      fitSignatureTextFontSize({ fontSize: 14, measured: { width: 20, height: 14 }, box: { width: 300, height: 60 } }),
+    ).toBe(14);
+  });
+
+  it('shrinks a long name to fit the box width', () => {
+    const size = fitSignatureTextFontSize({
+      fontSize: 14,
+      measured: { width: 144, height: 14 },
+      box: { width: 72, height: 15 },
+    });
+
+    expect(size).toBeLessThan(7);
+    expect((144 * size) / 14).toBeLessThanOrEqual(72);
+  });
+
+  it('shrinks to fit a box lower than the font', () => {
+    const size = fitSignatureTextFontSize({
+      fontSize: 18,
+      measured: { width: 40, height: 18 },
+      box: { width: 72, height: 12 },
+    });
+
+    expect(size).toBeLessThanOrEqual(12);
+    expect(size).toBeGreaterThan(11);
+  });
+
+  it('stops at the minimum size for a name far too long for the box', () => {
+    expect(
+      fitSignatureTextFontSize({
+        fontSize: 14,
+        measured: { width: 1000, height: 14 },
+        box: { width: 72, height: 15 },
+        minFontSize: 6,
+      }),
+    ).toBe(6);
   });
 });
 

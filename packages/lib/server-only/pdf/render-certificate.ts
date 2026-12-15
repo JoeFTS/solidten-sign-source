@@ -10,12 +10,10 @@ import { msg } from '@lingui/core/macro';
 import type { Field, RecipientRole, Signature } from '@prisma/client';
 import { SigningStatus } from '@prisma/client';
 import Konva from 'konva';
-import { DateTime } from 'luxon';
 import { UAParser } from 'ua-parser-js';
 import { renderSVG } from 'uqr';
 
 import { NEXT_PUBLIC_WEBAPP_URL } from '../../constants/app';
-import { APP_I18N_OPTIONS } from '../../constants/i18n';
 import { getSignatureFontFamily } from '../../constants/pdf';
 import { RECIPIENT_ROLE_SIGNING_REASONS, RECIPIENT_ROLES_DESCRIPTION } from '../../constants/recipient-roles';
 import type { TDocumentAuditLogBaseSchema } from '../../types/document-audit-logs';
@@ -23,6 +21,7 @@ import type { TInPersonHostMarker } from '../../types/solidten-audit-logs';
 import { svgToPng } from '../../utils/images/svg-to-png';
 import { formatInPersonHost } from '../../utils/in-person-audit';
 import { capCertificateText, NAME_FIELD_MAX_LENGTH, TYPED_SIGNATURE_MAX_LENGTH } from '../../utils/signer-input-limits';
+import { formatStampWithZone, sanitizeTimeZone } from '../../utils/solidten-time';
 import { getFirstSigningLinkDelivery, getSigningLinkChannel } from '../../utils/sms/certificate';
 import { loadStoredSignatureImage } from './assert-signature-image';
 import { ensureFontLibrary } from './helpers';
@@ -44,6 +43,10 @@ export type CertificateRecipient = {
   authLevel: string;
   /** Solid Ten: the staff user who hosted this signer in person, if any. */
   inPersonHost?: TInPersonHostMarker | null;
+  /** Solid Ten Sign: the document's time zone (`DocumentMeta.timezone`); stamps show it and UTC. */
+  documentTimeZone?: string | null;
+  /** Solid Ten Sign: the time zone the signer's browser reported at completion, if recorded. */
+  signerTimeZone?: string | null;
   logs: {
     emailed: BaseAuditLog | null;
     /** Solid Ten: first SMS_SENT entry for this recipient. */
@@ -434,28 +437,23 @@ const renderColumnThree = (options: RenderColumnOptions) => {
     valueFill?: string;
   };
 
+  // Solid Ten Sign: every time is shown in the document's time zone, then UTC on its own line.
+  const stamp = (date: Date) => formatStampWithZone(date, { timeZone: recipient.documentTimeZone, utcOnNewLine: true });
+
   const firstDelivery = getFirstSigningLinkDelivery(recipient.logs);
 
   const itemsToRender: DetailItem[] = [
     {
       label: i18n._(msg`Sent`),
       value: firstDelivery
-        ? DateTime.fromJSDate(firstDelivery.createdAt)
-            .setLocale(APP_I18N_OPTIONS.defaultLocale)
-            .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')
+        ? stamp(firstDelivery.createdAt)
         : recipient.logs.sent
-          ? DateTime.fromJSDate(recipient.logs.sent.createdAt)
-              .setLocale(APP_I18N_OPTIONS.defaultLocale)
-              .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')
+          ? stamp(recipient.logs.sent.createdAt)
           : i18n._(msg`Unknown`),
     },
     {
       label: i18n._(msg`Viewed`),
-      value: recipient.logs.opened
-        ? DateTime.fromJSDate(recipient.logs.opened.createdAt)
-            .setLocale(APP_I18N_OPTIONS.defaultLocale)
-            .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')
-        : i18n._(msg`Unknown`),
+      value: recipient.logs.opened ? stamp(recipient.logs.opened.createdAt) : i18n._(msg`Unknown`),
     },
   ];
 
@@ -471,20 +469,26 @@ const renderColumnThree = (options: RenderColumnOptions) => {
   if (recipient.logs.rejected) {
     itemsToRender.push({
       label: i18n._(msg`Rejected`),
-      value: DateTime.fromJSDate(recipient.logs.rejected.createdAt)
-        .setLocale(APP_I18N_OPTIONS.defaultLocale)
-        .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)'),
+      value: stamp(recipient.logs.rejected.createdAt),
       labelFill: textRejectedRed,
       valueFill: textRejectedRed,
     });
   } else {
     itemsToRender.push({
       label: i18n._(msg`Signed`),
-      value: recipient.logs.completed
-        ? DateTime.fromJSDate(recipient.logs.completed.createdAt)
-            .setLocale(APP_I18N_OPTIONS.defaultLocale)
-            .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')
-        : i18n._(msg`Unknown`),
+      value: recipient.logs.completed ? stamp(recipient.logs.completed.createdAt) : i18n._(msg`Unknown`),
+    });
+  }
+
+  // Solid Ten Sign: the zone the signer's browser reported when they finished. Older documents
+  // have none and print nothing extra. Checked against the IANA list again before it is drawn.
+  const signerTimeZone = sanitizeTimeZone(recipient.signerTimeZone);
+
+  if (signerTimeZone) {
+    itemsToRender.push({
+      label: i18n._(msg`Signer's device time zone`),
+      // The note goes on its own line so the zone name gets the full width of the narrow column.
+      value: `${signerTimeZone}\n${i18n._(msg`(reported by browser)`)}`,
     });
   }
 

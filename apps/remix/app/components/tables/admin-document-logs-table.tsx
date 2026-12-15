@@ -25,9 +25,11 @@ export type AdminDocumentLogsTableProps = {
   envelopeId: string;
 };
 
+// Solid Ten Sign: the viewer's local time, with its zone named so it is not read as document time.
 const dateFormat: DateTimeFormatOptions = {
   ...DateTime.DATETIME_SHORT,
   hourCycle: 'h12',
+  timeZoneName: 'short',
 };
 
 export const AdminDocumentLogsTable = ({ envelopeId }: AdminDocumentLogsTableProps) => {

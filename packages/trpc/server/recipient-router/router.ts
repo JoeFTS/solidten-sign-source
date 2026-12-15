@@ -600,7 +600,7 @@ export const recipientRouter = router({
     .output(ZCompleteDocumentWithTokenResponseSchema)
     .mutation(async ({ input, ctx }) => {
       try {
-        const { token, documentId, accessAuthOptions, nextSigner, recipientOverride } = input;
+        const { token, documentId, accessAuthOptions, nextSigner, recipientOverride, signerTimeZone } = input;
 
         ctx.logger.info({
           input: {
@@ -660,6 +660,7 @@ export const recipientRouter = router({
           userId: inPersonHost ? undefined : ctx.user?.id,
           requestMetadata: ctx.metadata.requestMetadata,
           inPersonHost,
+          signerTimeZone,
         });
 
         // Solid Ten Sign (RT2-L3): the in-person turn ends in this request, not on the next page load.

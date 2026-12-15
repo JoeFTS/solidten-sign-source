@@ -7,6 +7,7 @@
 import { DocumentSource, FieldType } from '@prisma/client';
 import { z } from 'zod';
 
+import { TIME_ZONE_NAME_MAX_LENGTH } from '../utils/solidten-time';
 import { zEmail } from '../utils/zod';
 import { ZRecipientAccessAuthTypesSchema, ZRecipientActionAuthTypesSchema } from './document-auth';
 import { ZDocumentAuditLogEventSmsFailedSchema, ZDocumentAuditLogEventSmsSentSchema } from './sms-audit-logs';
@@ -639,6 +640,11 @@ export const ZDocumentAuditLogEventDocumentRecipientCompleteSchema = z.object({
     accessAuth: z.array(ZRecipientAccessAuthTypesSchema).optional(),
     /** Solid Ten Sign: set when a staff user hosted this signing in person. */
     inPersonHost: ZInPersonHostMarkerSchema.optional(),
+    /**
+     * Solid Ten Sign: the IANA time zone the signer's browser reported at completion. Validated
+     * before it is stored; absent on older rows and on API or older-page completions.
+     */
+    signerTimeZone: z.string().max(TIME_ZONE_NAME_MAX_LENGTH).optional(),
   }),
 });
 

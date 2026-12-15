@@ -24,7 +24,7 @@ import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { keepFieldLogicMeta } from '@documenso/lib/utils/field-conditions';
 import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
 import { canRecipientFieldsBeModified } from '@documenso/lib/utils/recipients';
-import { keepFieldOverflowMeta } from '@documenso/lib/utils/solidten-field-size';
+import { keepFieldOverflowMeta, keepSignatureFitMeta } from '@documenso/lib/utils/solidten-field-size';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
 import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
@@ -204,9 +204,9 @@ export const EnvelopeEditorFieldsPage = () => {
       return;
     }
 
-    const nextFieldMeta = keepFieldOverflowMeta(
+    const nextFieldMeta = keepSignatureFitMeta(
       selectedField.fieldMeta,
-      keepFieldLogicMeta(selectedField.fieldMeta, fieldMeta),
+      keepFieldOverflowMeta(selectedField.fieldMeta, keepFieldLogicMeta(selectedField.fieldMeta, fieldMeta)),
     );
     const isMetaSame = isDeepEqual(selectedField.fieldMeta, nextFieldMeta);
 

@@ -175,6 +175,11 @@ export const ZCompleteDocumentWithTokenMutationSchema = z.object({
       name: z.string().max(255).optional(),
     })
     .optional(),
+  /**
+   * Solid Ten Sign: the signer's browser time zone (IANA name). Optional; the server keeps it only
+   * when it is a real zone and drops anything else, so junk never blocks a completion.
+   */
+  signerTimeZone: z.string().max(200).optional().catch(undefined),
 });
 
 export type TCompleteDocumentWithTokenMutationSchema = z.infer<typeof ZCompleteDocumentWithTokenMutationSchema>;

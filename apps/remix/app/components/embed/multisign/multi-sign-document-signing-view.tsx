@@ -4,6 +4,7 @@ import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { fieldsContainUnsignedRequiredField } from '@documenso/lib/utils/advanced-fields-helpers';
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { sortFieldsByPosition } from '@documenso/lib/utils/fields';
+import { readBrowserTimeZone } from '@documenso/lib/utils/signer-time-zone';
 import { isSignatureFieldType } from '@documenso/prisma/guards/is-signature-field';
 import { trpc } from '@documenso/trpc/react';
 import type {
@@ -147,6 +148,7 @@ export const MultiSignDocumentSigningView = ({
       const result = await completeDocumentWithToken({
         documentId: document!.id,
         token,
+        signerTimeZone: readBrowserTimeZone(),
       });
 
       // TSP envelopes return a CSC authorize URL the multisign embed cannot run.

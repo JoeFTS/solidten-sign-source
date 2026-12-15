@@ -27,6 +27,7 @@ import type { TEnvelopeContentMeta } from '../types/envelope-content-meta';
 import type { ApiRequestMetadata, RequestMetadata } from '../universal/extract-request-metadata';
 import { formatInPersonHostSuffix } from './in-person-audit';
 import { formatScheduledSendTime } from './scheduled-send';
+import { formatSignerTimeZoneSuffix } from './signer-time-zone';
 
 type CreateDocumentAuditLogDataOptions<T = TDocumentAuditLog['type']> = {
   envelopeId: string;
@@ -1105,6 +1106,9 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
 
   return {
     prefix,
-    description: i18n._(selectedDescription) + formatInPersonHostSuffix(i18n, auditLog),
+    description:
+      i18n._(selectedDescription) +
+      formatInPersonHostSuffix(i18n, auditLog) +
+      formatSignerTimeZoneSuffix(i18n, auditLog),
   };
 };

@@ -8,6 +8,7 @@ import { isFieldUnsignedAndRequired } from '@documenso/lib/utils/advanced-fields
 import { getDocumentDataUrlForPdfViewer } from '@documenso/lib/utils/envelope-download';
 import { sortFieldsByPosition, validateFieldsInserted } from '@documenso/lib/utils/fields';
 import { dynamicActivate } from '@documenso/lib/utils/i18n';
+import { readBrowserTimeZone } from '@documenso/lib/utils/signer-time-zone';
 import { isSignatureFieldType } from '@documenso/prisma/guards/is-signature-field';
 import type { RecipientWithFields } from '@documenso/prisma/types/recipient-with-fields';
 import { trpc } from '@documenso/trpc/react';
@@ -151,6 +152,7 @@ export const EmbedSignDocumentV1ClientPage = ({
       const result = await completeDocumentWithToken({
         documentId,
         token,
+        signerTimeZone: readBrowserTimeZone(),
       });
 
       // TSP envelopes return a CSC authorize URL that only the v2 embed can run.

@@ -1,23 +1,18 @@
-import { APP_I18N_OPTIONS } from '@documenso/lib/constants/i18n';
 import { DOCUMENT_AUDIT_LOG_TYPE, type TDocumentAuditLog } from '@documenso/lib/types/document-audit-logs';
 import { formatDocumentAuditLogAction } from '@documenso/lib/utils/document-audit-logs';
 import { getAuditLogTypeHeading } from '@documenso/lib/utils/opened-by-signer';
+import { formatStampWithZone } from '@documenso/lib/utils/solidten-time';
 import { cn } from '@documenso/ui/lib/utils';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
-import type { DateTimeFormatOptions } from 'luxon';
-import { DateTime } from 'luxon';
 import { match, P } from 'ts-pattern';
 import { UAParser } from 'ua-parser-js';
 
 export type AuditLogDataTableProps = {
   logs: TDocumentAuditLog[];
-};
-
-const dateFormat: DateTimeFormatOptions = {
-  ...DateTime.DATETIME_SHORT,
-  hourCycle: 'h12',
+  /** Solid Ten Sign: the document's time zone; each stamp shows it and UTC. */
+  timeZone?: string | null;
 };
 
 /**
@@ -58,7 +53,7 @@ const formatUserAgent = (userAgent: string | null | undefined, userAgentInfo: UA
   return msg`${userAgent}`;
 };
 
-export const InternalAuditLogTable = ({ logs }: AuditLogDataTableProps) => {
+export const InternalAuditLogTable = ({ logs, timeZone }: AuditLogDataTableProps) => {
   const { _, i18n } = useLingui();
 
   const parser = new UAParser();
@@ -98,9 +93,7 @@ export const InternalAuditLogTable = ({ logs }: AuditLogDataTableProps) => {
                 </div>
 
                 <div className="text-muted-foreground text-sm print:text-[8pt]">
-                  {DateTime.fromJSDate(log.createdAt)
-                    .setLocale(APP_I18N_OPTIONS.defaultLocale)
-                    .toLocaleString(dateFormat)}
+                  {formatStampWithZone(log.createdAt, { timeZone, style: 'short' })}
                 </div>
               </div>
 

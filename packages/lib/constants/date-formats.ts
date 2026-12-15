@@ -30,6 +30,9 @@ export const VALID_DATE_FORMAT_VALUES = [
   'EEEE, MMMM dd, yyyy hh:mm a',
   'EEEE, MMMM dd, yyyy HH:mm',
   "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+  // Solid Ten Sign: the stamped time names its zone ("2026-12-14 03:51 PM PST").
+  'yyyy-MM-dd hh:mm a ZZZZ',
+  'MM/dd/yyyy hh:mm a ZZZZ',
 ] as const;
 
 export type ValidDateFormat = (typeof VALID_DATE_FORMAT_VALUES)[number];
@@ -39,6 +42,16 @@ export const DATE_FORMATS = [
     key: 'yyyy-MM-dd_HH:mm_12H',
     label: 'YYYY-MM-DD hh:mm AM/PM',
     value: DEFAULT_DOCUMENT_DATE_FORMAT,
+  },
+  {
+    key: 'yyyy-MM-dd_hh:mm_12H_ZONE',
+    label: 'YYYY-MM-DD hh:mm AM/PM + time zone',
+    value: 'yyyy-MM-dd hh:mm a ZZZZ',
+  },
+  {
+    key: 'MMDDYYYY_TIME_12H_ZONE',
+    label: 'MM/DD/YYYY hh:mm AM/PM + time zone',
+    value: 'MM/dd/yyyy hh:mm a ZZZZ',
   },
   {
     key: 'yyyy-MM-dd_HH:mm',
@@ -166,6 +179,12 @@ export const DATE_FORMATS = [
   value: (typeof VALID_DATE_FORMAT_VALUES)[number];
 }[];
 
+/**
+ * Solid Ten Sign: whether a luxon format prints a time zone (`z`, `ZZZZ`, ...). Quoted literal text
+ * (`'T'`) is ignored.
+ */
+export const dateFormatHasZone = (dateFormat: string): boolean => /[zZ]/.test(dateFormat.replace(/'[^']*'/g, ''));
+
 type ConvertToLocalSystemFormatOptions = {
   customText: string;
   dateFormat: string | null | undefined;
@@ -179,6 +198,12 @@ export const convertToLocalSystemFormat = ({
 }: ConvertToLocalSystemFormatOptions): string => {
   const coalescedDateFormat = dateFormat ?? DEFAULT_DOCUMENT_DATE_FORMAT;
   const coalescedTimezone = timezone ?? DEFAULT_DOCUMENT_TIME_ZONE;
+
+  // Solid Ten Sign: a value that names its own zone ("... PM PST") needs no conversion, and luxon
+  // cannot parse zone names back (`ZZZZ`), so it is shown exactly as stamped.
+  if (dateFormatHasZone(coalescedDateFormat)) {
+    return customText;
+  }
 
   const parsedDate = DateTime.fromFormat(customText, coalescedDateFormat, {
     zone: coalescedTimezone,

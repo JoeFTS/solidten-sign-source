@@ -124,3 +124,20 @@ export const SOLIDTEN_SIGNATURE_MAX_INK_SHARE = 0.6;
  * the pad colours have none; 5% allows a few light pixels from resampling.
  */
 export const SOLIDTEN_SIGNATURE_MAX_PAPER_SHARE = 0.05;
+
+/**
+ * Box fit (signature fields marked `stSignatureFit: 'box'`): the sender sizes the box to the
+ * contract line, and the signature is drawn inside it, never past it.
+ *
+ * A drawn signature's trimmed ink is fitted inside the box less this padding on each side,
+ * aspect ratio kept, centred across the box, its bottom on the padded bottom edge so it sits
+ * on the line. Half a point keeps the strokes' anti-aliased edges inside the box.
+ */
+export const SOLIDTEN_SIGNATURE_BOX_FIT_PADDING_PT = 0.5;
+
+/**
+ * Box fit: a typed signature's font shrinks until the name fits the box's width and height,
+ * never above the field's font size and never below this size. A name too long for the box
+ * even at this size runs on past the right side of the box on its line, as before.
+ */
+export const SOLIDTEN_SIGNATURE_BOX_FIT_MIN_FONT_SIZE = 6;

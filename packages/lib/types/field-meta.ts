@@ -208,9 +208,20 @@ export const ZDropdownFieldMeta = ZBaseFieldMeta.extend({
 
 export type TDropdownFieldMeta = z.infer<typeof ZDropdownFieldMeta>;
 
+/**
+ * Solid Ten Sign: how a signature is fitted to its box. 'box' (set on every signature field
+ * placed in the editor from 12/2026 on): a drawn signature's ink and a typed signature are
+ * fitted inside the box and never drawn past it. A field without it (older fields, older
+ * templates, API fields) keeps the earlier layout, where a drawn signature may grow above
+ * the box.
+ */
+export const ZSolidTenSignatureFit = z.enum(['box']);
+export type TSolidTenSignatureFit = z.infer<typeof ZSolidTenSignatureFit>;
+
 export const ZSignatureFieldMeta = ZBaseFieldMeta.extend({
   type: z.literal('signature'),
   overflow: ZFieldOverflowMode.optional().default(DEFAULT_SIGNATURE_OVERFLOW_MODE),
+  stSignatureFit: ZSolidTenSignatureFit.optional(),
 });
 
 export type TSignatureFieldMeta = z.infer<typeof ZSignatureFieldMeta>;

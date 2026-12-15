@@ -29,6 +29,7 @@ import type { EnvelopeIdOptions } from '../../utils/envelope';
 import { mapSecondaryIdToDocumentId, unsafeBuildEnvelopeIdQuery } from '../../utils/envelope';
 import { getRecipientsInActiveSigningStep, isRecipientTurnBySigningOrder } from '../../utils/recipient-groups';
 import { assertRecipientNotExpired, isRecipientBefore } from '../../utils/recipients';
+import { sanitizeTimeZone } from '../../utils/solidten-time';
 import {
   assertEnvelopeOpenForRecipientAction,
   lockPendingEnvelope,
@@ -69,6 +70,11 @@ export type CompleteDocumentWithTokenOptions = {
   };
   /** Solid Ten Sign: the staff user who hosted this signer in person. */
   inPersonHost?: TInPersonHostMarker | null;
+  /**
+   * Solid Ten Sign: the time zone the signer's browser reported. Untrusted: kept only when it is a
+   * real IANA zone name, otherwise dropped. Never a reason to refuse the completion.
+   */
+  signerTimeZone?: unknown;
 };
 
 export const completeDocumentWithToken = async ({
@@ -80,7 +86,11 @@ export const completeDocumentWithToken = async ({
   nextSigner: dictatedNextSigner,
   recipientOverride,
   inPersonHost,
+  signerTimeZone: reportedSignerTimeZone,
 }: CompleteDocumentWithTokenOptions) => {
+  // On a host's in-person device the browser is the host's, not the signer's: record nothing.
+  const signerTimeZone = inPersonHost ? null : sanitizeTimeZone(reportedSignerTimeZone);
+
   const envelope = await prisma.envelope.findFirst({
     where: {
       ...unsafeBuildEnvelopeIdQuery(id, EnvelopeType.DOCUMENT),
@@ -514,6 +524,7 @@ export const completeDocumentWithToken = async ({
           // Solid Ten (AUD-8): what this recipient passed to open the document.
           accessAuth: authOptions.derivedRecipientAccessAuth,
           ...(inPersonHost ? { inPersonHost } : {}),
+          ...(signerTimeZone ? { signerTimeZone } : {}),
         },
       }),
     });

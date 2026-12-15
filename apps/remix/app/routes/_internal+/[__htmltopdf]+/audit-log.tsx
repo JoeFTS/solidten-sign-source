@@ -1,5 +1,5 @@
 import { DOCUMENT_STATUS } from '@documenso/lib/constants/document';
-import { APP_I18N_OPTIONS, ZSupportedLanguageCodeSchema } from '@documenso/lib/constants/i18n';
+import { ZSupportedLanguageCodeSchema } from '@documenso/lib/constants/i18n';
 import { RECIPIENT_ROLES_DESCRIPTION } from '@documenso/lib/constants/recipient-roles';
 import { unsafeGetEntireEnvelope } from '@documenso/lib/server-only/admin/get-entire-document';
 import { decryptSecondaryData } from '@documenso/lib/server-only/crypto/decrypt';
@@ -8,11 +8,11 @@ import { filterAuditLogsForAudience } from '@documenso/lib/server-only/envelope-
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
 import { getTranslations } from '@documenso/lib/utils/i18n';
+import { formatStampWithZone } from '@documenso/lib/utils/solidten-time';
 import { Card, CardContent } from '@documenso/ui/primitives/card';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { EnvelopeType } from '@prisma/client';
-import { DateTime } from 'luxon';
 import { redirect } from 'react-router';
 
 import appStylesheet from '~/app.css?url';
@@ -148,9 +148,7 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
             <span className="font-medium">{_(msg`Created At`)}</span>
 
             <span className="mt-1 block">
-              {DateTime.fromJSDate(document.createdAt)
-                .setLocale(APP_I18N_OPTIONS.defaultLocale)
-                .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')}
+              {formatStampWithZone(document.createdAt, { timeZone: document.documentMeta?.timezone })}
             </span>
           </p>
 
@@ -158,14 +156,12 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
             <span className="font-medium">{_(msg`Last Updated`)}</span>
 
             <span className="mt-1 block">
-              {DateTime.fromJSDate(document.updatedAt)
-                .setLocale(APP_I18N_OPTIONS.defaultLocale)
-                .toFormat('yyyy-MM-dd hh:mm:ss a (ZZZZ)')}
+              {formatStampWithZone(document.updatedAt, { timeZone: document.documentMeta?.timezone })}
             </span>
           </p>
 
           <p>
-            <span className="font-medium">{_(msg`Time Zone`)}</span>
+            <span className="font-medium">{_(msg`Document time zone`)}</span>
 
             <span className="mt-1 block break-words">{document.documentMeta?.timezone ?? 'N/A'}</span>
           </p>
@@ -188,7 +184,7 @@ export default function AuditLog({ loaderData }: Route.ComponentProps) {
       </Card>
 
       <div className="mt-8">
-        <InternalAuditLogTable logs={auditLogs} />
+        <InternalAuditLogTable logs={auditLogs} timeZone={document.documentMeta?.timezone} />
       </div>
 
       {!hidePoweredBy && (

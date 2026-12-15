@@ -11,6 +11,7 @@ import { extractDocumentAuthMethods } from '../../utils/document-auth';
 import { getTranslations } from '../../utils/i18n';
 import { getInPersonHostFromAuditLog } from '../../utils/in-person-audit';
 import { formatPublicFormAuthLevel } from '../../utils/public-form-certificate';
+import { getSignerTimeZoneFromAuditLog } from '../../utils/signer-time-zone';
 import { readLinkOnly } from '../../utils/st-link-only';
 import { getDocumentCertificateAuditLogs } from '../document/get-document-certificate-audit-logs';
 import { getCertificateAttachedFiles } from '../field-file/field-file-access';
@@ -140,6 +141,11 @@ export const generateCertificatePdf = async (options: GenerateCertificatePdfOpti
         inPersonHost: getInPersonHostFromAuditLog(
           auditLogs.DOCUMENT_RECIPIENT_COMPLETED.find((log) => log.data.recipientId === recipientId) ??
             auditLogs.DOCUMENT_RECIPIENT_REJECTED.find((log) => log.data.recipientId === recipientId),
+        ),
+        // Solid Ten Sign: stamps show the document zone and UTC; the signer's browser zone, if recorded.
+        documentTimeZone: envelope.documentMeta.timezone,
+        signerTimeZone: getSignerTimeZoneFromAuditLog(
+          auditLogs.DOCUMENT_RECIPIENT_COMPLETED.find((log) => log.data.recipientId === recipientId),
         ),
         logs: {
           emailed: emailSent ?? null,

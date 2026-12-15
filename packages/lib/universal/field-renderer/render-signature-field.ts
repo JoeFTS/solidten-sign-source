@@ -2,7 +2,7 @@ import Konva from 'konva';
 
 import { DEFAULT_SIGNATURE_TEXT_FONT_SIZE, getSignatureFontFamily } from '../../constants/pdf';
 import { AppError } from '../../errors/app-error';
-import type { TSignatureFieldMeta } from '../../types/field-meta';
+import type { TSignatureFieldMeta, TSolidTenSignatureFit } from '../../types/field-meta';
 import { resolveFieldOverflowMode } from '../../types/field-meta';
 import { checkSignatureImageDataUrl } from '../../utils/signer-input-limits';
 import { calculateOverflowLayout } from './calculate-overflow-layout';
@@ -10,6 +10,7 @@ import { createFieldHoverInteraction, upsertFieldGroup, upsertFieldRect } from '
 import type { FieldToRender, RenderFieldElementOptions } from './field-renderer';
 import { calculateFieldPosition } from './field-renderer';
 import { createBrowserScratchCanvas, layoutSignatureImage, type SignaturePlacement } from './solidten-signature-image';
+import { fitSignatureTextFontSize } from './solidten-signature-ink';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let SkiaImage: any;
@@ -50,6 +51,35 @@ const getImageDimensions = (img: HTMLImageElement, fieldWidth: number, fieldHeig
     x: imageX,
     y: imageY,
   };
+};
+
+/** Solid Ten Sign: the field's box-fit marker, read only from a signature field's meta. */
+const getSignatureFit = (field: FieldToRender): TSolidTenSignatureFit | undefined => {
+  const fieldMeta = field.fieldMeta as TSignatureFieldMeta | undefined;
+
+  return fieldMeta?.type === 'signature' && fieldMeta.stSignatureFit === 'box' ? 'box' : undefined;
+};
+
+/** Measures the typed signature once, on one line, and returns the size that fits the box. */
+const getBoxFitTextFontSize = (text: string, maxFontSize: number, boxWidth: number, boxHeight: number) => {
+  const measureNode = new Konva.Text({
+    text,
+    fontSize: maxFontSize,
+    fontFamily: getSignatureFontFamily(text),
+    lineHeight: 1,
+    letterSpacing: 0,
+    wrap: 'none',
+  });
+
+  const measured = { width: measureNode.width(), height: measureNode.height() };
+
+  measureNode.destroy();
+
+  return fitSignatureTextFontSize({
+    fontSize: maxFontSize,
+    measured,
+    box: { width: boxWidth, height: boxHeight },
+  });
 };
 
 type FieldSignature =
@@ -154,8 +184,9 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
   const { pageWidth, pageHeight, mode = 'edit', translations } = options;
 
   const { fieldX, fieldY, fieldWidth, fieldHeight } = calculateFieldPosition(field, pageWidth, pageHeight);
-  const fontSize = field.fieldMeta?.fontSize || DEFAULT_SIGNATURE_TEXT_FONT_SIZE;
-  const placement = { fieldX, fieldY, fieldWidth, fieldHeight, pageWidth, pageHeight };
+  const maxFontSize = field.fieldMeta?.fontSize || DEFAULT_SIGNATURE_TEXT_FONT_SIZE;
+  const fit = getSignatureFit(field);
+  const placement: SignaturePlacement = { fieldX, fieldY, fieldWidth, fieldHeight, pageWidth, pageHeight, fit };
 
   const fieldText = new Konva.Text({
     id: `${field.renderId}-text`,
@@ -218,6 +249,10 @@ const createFieldSignature = (field: FieldToRender, options: RenderFieldElementO
   // Whether we're rendering the field type name (like "Signature") vs actual signed content.
   // Overflow should not apply to the label.
   const isLabel = !signature?.typedSignature;
+
+  // Solid Ten Sign: in a box-fit field a typed signature shrinks to fit the box (never grows).
+  const fontSize =
+    fit === 'box' && !isLabel ? getBoxFitTextFontSize(textToRender, maxFontSize, fieldWidth, fieldHeight) : maxFontSize;
 
   const overflowLayout = calculateOverflowLayout({
     overflowMode: resolveFieldOverflowMode(fieldMeta),

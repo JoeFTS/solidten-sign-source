@@ -1,4 +1,6 @@
 import {
+  SOLIDTEN_SIGNATURE_BOX_FIT_MIN_FONT_SIZE,
+  SOLIDTEN_SIGNATURE_BOX_FIT_PADDING_PT,
   SOLIDTEN_SIGNATURE_IMAGE_HEIGHT_SCALE,
   SOLIDTEN_SIGNATURE_IMAGE_MAX_HEIGHT_PT,
   SOLIDTEN_SIGNATURE_IMAGE_MAX_WIDTH_PT,
@@ -253,6 +255,90 @@ export const fitSignatureInk = ({
   const pageY = boxBottom - height;
 
   return { x: pageX - box.x, y: pageY - box.y, width, height, crop: ink };
+};
+
+type FitSignatureInkInBoxOptions = {
+  source: Size;
+  ink: InkBounds;
+  /** The field's box size, in PDF points. */
+  box: Size;
+  padding?: number;
+  maxZoom?: number;
+};
+
+/**
+ * Box fit: where to draw a signature image's ink so that it lies wholly inside the field's box.
+ * The trimmed ink is fitted, aspect ratio kept, into the box less `padding` on each side,
+ * centred across the box, its bottom on the padded bottom edge (it sits on the line). As in
+ * `fitSignatureInk`, the ink is never drawn more than `maxZoom` times larger than the whole
+ * stored image would be in the same area, so a dot is not blown up into a blot.
+ *
+ * Unlike `fitSignatureInk` it always returns a layout: it is never larger than the box.
+ */
+export const fitSignatureInkInBox = ({
+  source,
+  ink,
+  box,
+  padding = SOLIDTEN_SIGNATURE_BOX_FIT_PADDING_PT,
+  maxZoom = SOLIDTEN_SIGNATURE_INK_MAX_ZOOM,
+}: FitSignatureInkInBoxOptions): SignatureImageLayout => {
+  // A tiny box keeps at least 80% of each side for the ink.
+  const pad = Math.max(0, Math.min(padding, box.width / 10, box.height / 10));
+
+  const areaWidth = box.width - pad * 2;
+  const areaHeight = box.height - pad * 2;
+
+  const wholeImageScale = Math.min(areaWidth / source.width, areaHeight / source.height);
+  const scale = Math.min(areaWidth / ink.width, areaHeight / ink.height, wholeImageScale * maxZoom);
+
+  const width = ink.width * scale;
+  const height = ink.height * scale;
+
+  return {
+    x: (box.width - width) / 2,
+    y: box.height - pad - height,
+    width,
+    height,
+    crop: ink,
+  };
+};
+
+const TEXT_FIT_SAFETY = 0.98;
+
+type FitSignatureTextFontSizeOptions = {
+  /** The field's font size: the largest size the text may take. */
+  fontSize: number;
+  /** The text's size measured at `fontSize`, one line, in points. */
+  measured: Size;
+  /** The field's box size, in PDF points. */
+  box: Size;
+  minFontSize?: number;
+};
+
+/**
+ * Box fit: the font size at which a typed signature fits the box's width and height. Text
+ * size scales in proportion to the font size, so one measure at the field's font size is
+ * enough. Never larger than the field's font size, never below `minFontSize`.
+ */
+export const fitSignatureTextFontSize = ({
+  fontSize,
+  measured,
+  box,
+  minFontSize = SOLIDTEN_SIGNATURE_BOX_FIT_MIN_FONT_SIZE,
+}: FitSignatureTextFontSizeOptions): number => {
+  if (measured.width <= 0 || measured.height <= 0 || box.width <= 0 || box.height <= 0) {
+    return fontSize;
+  }
+
+  const factor = Math.min(box.width / measured.width, box.height / measured.height, 1);
+
+  if (factor >= 1) {
+    return fontSize;
+  }
+
+  // 2% under the exact fit: glyph widths do not scale exactly with the size, and text a hair
+  // wider than the box would switch the overflow layout to run on past the box.
+  return Math.max(fontSize * factor * TEXT_FIT_SAFETY, Math.min(minFontSize, fontSize));
 };
 
 // cyrb53: a 53-bit string hash. The key is a hash, not the data URL, because a data URL can be
