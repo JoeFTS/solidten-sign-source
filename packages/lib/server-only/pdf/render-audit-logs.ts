@@ -430,7 +430,10 @@ const renderRow = (options: RenderRowOptions) => {
   // Row 1 Column 1
   const userLabel = renderVerticalLabelAndText({
     label: i18n._(msg`User`).toUpperCase(),
-    text: auditLog.email || 'N/A',
+    // Solid Ten Sign: an agent's action names the agent and its token next to the person.
+    text: auditLog.agentName
+      ? `${auditLog.email || 'N/A'} (${i18n._(msg`agent`)}: ${auditLog.agentName}, #${auditLog.agentTokenId})`
+      : auditLog.email || 'N/A',
     align: 'left',
     width: columnWidth,
     textFontFamily: 'ui-monospace',

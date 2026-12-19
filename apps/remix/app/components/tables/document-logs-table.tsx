@@ -28,6 +28,15 @@ const dateFormat: DateTimeFormatOptions = {
   timeZoneName: 'short',
 };
 
+// Solid Ten Sign: an agent (an agent token on /api/mcp) performed the action.
+const StAgentLine = ({ name, tokenId }: { name: string; tokenId?: number | null }) => (
+  <p className="truncate text-muted-foreground text-xs" data-testid="audit-log-agent">
+    <Trans>
+      Agent: {name} (token #{tokenId})
+    </Trans>
+  </p>
+);
+
 export const DocumentLogsTable = ({ documentId, userId }: DocumentLogsTableProps) => {
   const { _, i18n } = useLingui();
 
@@ -87,7 +96,13 @@ export const DocumentLogsTable = ({ documentId, userId }: DocumentLogsTableProps
                   {row.original.email}
                 </p>
               )}
+
+              {row.original.agentName && (
+                <StAgentLine name={row.original.agentName} tokenId={row.original.agentTokenId} />
+              )}
             </div>
+          ) : row.original.agentName ? (
+            <StAgentLine name={row.original.agentName} tokenId={row.original.agentTokenId} />
           ) : (
             <p>
               <Trans>N/A</Trans>

@@ -16,6 +16,7 @@ import { EnableAuthenticatorAppDialog } from '~/components/forms/2fa/enable-auth
 import { ViewRecoveryCodesDialog } from '~/components/forms/2fa/view-recovery-codes-dialog';
 import { PasswordForm } from '~/components/forms/password';
 import { PasswordSetupRequestButton } from '~/components/forms/password-setup-request-button';
+import { AgentConnectionsSection } from '~/components/general/agent-connections-section';
 import { SettingsHeader } from '~/components/general/settings-header';
 import { StaffTwoFactorRequiredNote, StaffTwoFactorSetupNotice } from '~/components/general/staff-two-factor-notice';
 import { appMetaTags } from '~/utils/meta';
@@ -201,6 +202,9 @@ export default function SettingsSecurity({ loaderData }: Route.ComponentProps) {
           </Link>
         </Button>
       </Alert>
+
+      {/* Solid Ten Sign: assistants this person connected with the browser sign-in. */}
+      <AgentConnectionsSection />
     </div>
   );
 }

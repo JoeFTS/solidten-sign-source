@@ -42,6 +42,7 @@ export const ZDocumentAuditLogTypeSchema = z.enum([
   // Document events.
   'DOCUMENT_COMPLETED', // When the document is sealed and fully completed.
   'DOCUMENT_CREATED', // When the document is created.
+  'DOCUMENT_AGENT_APPROVAL_REQUESTED', // Solid Ten Sign: when an agent asks a person to review and send its draft.
   'DOCUMENT_DELETED', // When the document is soft deleted.
   'DOCUMENT_CANCELLED', // When a privileged member cancels the document.
   'DOCUMENT_FIELDS_AUTO_INSERTED', // When a field is auto inserted during send due to default values (radio/dropdown/checkbox).
@@ -308,6 +309,18 @@ export const ZDocumentAuditLogEventDocumentCompletedSchema = z.object({
 /**
  * Event: Document created.
  */
+/**
+ * Solid Ten Sign. Event: an agent asked a person to review and send its draft.
+ */
+export const ZDocumentAuditLogEventDocumentAgentApprovalRequestedSchema = z.object({
+  type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_AGENT_APPROVAL_REQUESTED),
+  data: z.object({
+    agentName: z.string(),
+    agentTokenId: z.number(),
+    notifiedEmail: z.string().nullable(),
+  }),
+});
+
 export const ZDocumentAuditLogEventDocumentCreatedSchema = z.object({
   type: z.literal(DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CREATED),
   data: z.object({
@@ -949,10 +962,14 @@ export const ZDocumentAuditLogBaseSchema = z.object({
   userId: z.number().optional().nullable(),
   userAgent: z.string().optional().nullable(),
   ipAddress: z.string().optional().nullable(),
+  // Solid Ten Sign: set when an agent performed the action.
+  agentTokenId: z.number().optional().nullable(),
+  agentName: z.string().optional().nullable(),
 });
 
 export const ZDocumentAuditLogSchema = ZDocumentAuditLogBaseSchema.and(
   z.union([
+    ZDocumentAuditLogEventDocumentAgentApprovalRequestedSchema,
     ZDocumentAuditLogEventEnvelopeItemCreatedSchema,
     ZDocumentAuditLogEventEnvelopeItemDeletedSchema,
     ZDocumentAuditLogEventEnvelopeItemUpdatedSchema,

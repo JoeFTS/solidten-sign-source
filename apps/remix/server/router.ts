@@ -36,6 +36,8 @@ import {
   recipientTokenFileGateMiddleware,
   recipientTokenFileRateLimitMiddleware,
 } from './api/files/st-token-file-gate';
+import { agentOAuthWellKnownRoute } from './api/mcp/oauth-route';
+import { mcpRoute } from './api/mcp/route';
 import { type AppContext, appContext } from './context';
 import { csrfMiddleware } from './csrf-middleware';
 import { appMiddleware } from './middleware';
@@ -164,6 +166,10 @@ app.route('/api/files', filesRoute);
 // AI route.
 app.use('/api/ai/*', aiRateLimitMiddleware);
 app.route('/api/ai', aiRoute);
+
+// Solid Ten Sign: the agent endpoint (MCP). Agent tokens only; rate limit and auth are in the module.
+app.route('/api/mcp', mcpRoute);
+app.route('/.well-known', agentOAuthWellKnownRoute);
 
 // CSC OAuth routes (mounted from @documenso/ee).
 app.route('/api/csc', csc);

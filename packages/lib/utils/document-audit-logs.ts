@@ -24,6 +24,7 @@ import {
 } from '../types/document-audit-logs';
 import { ZRecipientAuthOptionsSchema } from '../types/document-auth';
 import type { TEnvelopeContentMeta } from '../types/envelope-content-meta';
+import { readAgentAuditInfo } from '../universal/agent-audit-context';
 import type { ApiRequestMetadata, RequestMetadata } from '../universal/extract-request-metadata';
 import { formatInPersonHostSuffix } from './in-person-audit';
 import { formatScheduledSendTime } from './scheduled-send';
@@ -43,6 +44,9 @@ export type CreateDocumentAuditLogDataResponse = Pick<
   'type' | 'ipAddress' | 'userAgent' | 'email' | 'userId' | 'name' | 'envelopeId'
 > & {
   data: TDocumentAuditLog['data'];
+  // Solid Ten Sign: present only when an agent performed the action.
+  agentTokenId?: number;
+  agentName?: string;
 };
 
 export const createDocumentAuditLogData = <T extends TDocumentAuditLog['type']>({
@@ -76,6 +80,8 @@ export const createDocumentAuditLogData = <T extends TDocumentAuditLog['type']>(
     name,
     userAgent,
     ipAddress,
+    // Solid Ten Sign: every row an agent request writes names the agent and its token.
+    ...(readAgentAuditInfo() ?? {}),
   };
 };
 
@@ -447,6 +453,14 @@ export const formatDocumentAuditLogAction = (i18n: I18n, auditLog: TDocumentAudi
       }),
       you: msg`You updated a recipient`,
       user: msg`${user} updated a recipient`,
+    }))
+    .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_AGENT_APPROVAL_REQUESTED }, ({ data }) => ({
+      anonymous: msg({
+        message: `Agent "${data.agentName}" asked for review before sending`,
+        context: `Audit log format`,
+      }),
+      you: msg`Agent "${data.agentName}" asked you to review and send the document`,
+      user: msg`Agent "${data.agentName}" asked ${user} to review and send the document`,
     }))
     .with({ type: DOCUMENT_AUDIT_LOG_TYPE.DOCUMENT_CREATED }, () => ({
       anonymous: msg({

@@ -243,6 +243,96 @@ model ApiToken {
   team       Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
 }
 
+/// Solid Ten Sign: a scoped token for one automation agent. It works only on the agent
+/// endpoint (`/api/mcp`). Only the SHA-512 hash of the token is kept.
+model AgentToken {
+  id              Int       @id @default(autoincrement())
+  name            String
+  tokenHash       String    @unique
+  tokenPrefix     String
+  scopes          String[]
+  teamId          Int
+  createdByUserId Int
+  createdAt       DateTime  @default(now())
+  expiresAt       DateTime?
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  /// Set for a connection made by browser sign-in (OAuth). Such a row has no `agt_` token.
+  oauthClientId   String?
+  oauthClientName String?
+
+  team        Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  oauthTokens AgentOAuthToken[]
+
+  @@index([teamId])
+}
+
+/// Solid Ten Sign: a program registered for the browser sign-in of agents (an OAuth client).
+/// A registration gives no access; access starts when a person allows a connection.
+model AgentOAuthClient {
+  id                      String    @id
+  name                    String
+  redirectUris            String[]
+  tokenEndpointAuthMethod String    @default("none")
+  clientSecretHash        String?
+  createdAt               DateTime  @default(now())
+  lastUsedAt              DateTime?
+
+  codes AgentOAuthCode[]
+
+  @@index([lastUsedAt, createdAt])
+}
+
+/// Solid Ten Sign: the one-time code a person's Allow produces. Only its hash is stored.
+model AgentOAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  clientId      String
+  userId        Int
+  teamId        Int
+  scopes        String[]
+  redirectUri   String
+  codeChallenge String
+  agentName     String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  agentTokenId  Int?
+  createdAt     DateTime  @default(now())
+
+  client AgentOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+/// Solid Ten Sign: the access and refresh token of a sign-in connection. Only hashes are stored.
+model AgentOAuthToken {
+  id               String    @id @default(cuid())
+  agentTokenId     Int
+  clientId         String
+  accessTokenHash  String    @unique
+  accessExpiresAt  DateTime
+  refreshTokenHash String    @unique
+  refreshExpiresAt DateTime
+  replacedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  agentToken AgentToken @relation(fields: [agentTokenId], references: [id], onDelete: Cascade)
+
+  @@index([agentTokenId])
+}
+
+/// Solid Ten Sign: the event feed an agent can read. A webhook event name, the document and
+/// the time. No document content.
+model AgentEvent {
+  id         String   @id @default(cuid())
+  teamId     Int
+  event      String
+  envelopeId String?
+  createdAt  DateTime @default(now())
+
+  @@index([teamId, createdAt])
+}
+
 enum SubscriptionStatus {
   ACTIVE
   PAST_DUE
@@ -565,6 +655,10 @@ model DocumentAuditLog {
   userId    Int?
   userAgent String?
   ipAddress String?
+
+  // Solid Ten Sign: set when an agent (an agent token on /api/mcp) performed the action.
+  agentTokenId Int?
+  agentName    String?
 
   envelope Envelope? @relation(fields: [envelopeId], references: [id], onDelete: SetNull)
 
@@ -1207,6 +1301,7 @@ model Team {
   envelopes  Envelope[]
   folders    Folder[]
   apiTokens  ApiToken[]
+  agentTokens AgentToken[] // Solid Ten Sign
   webhooks   Webhook[]
   teamGroups TeamGroup[]
 

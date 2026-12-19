@@ -41,6 +41,7 @@ import { PROCESS_RETENTION_JOB_DEFINITION } from './definitions/solidten/process
 import { PROCESS_SCHEDULED_SEND_JOB_DEFINITION } from './definitions/solidten/process-scheduled-send';
 import { RETENTION_SWEEP_JOB_DEFINITION } from './definitions/solidten/retention-sweep';
 import { SCHEDULED_SEND_SWEEP_JOB_DEFINITION } from './definitions/solidten/scheduled-send-sweep';
+import { SEND_AGENT_CONNECTED_EMAIL_JOB_DEFINITION } from './definitions/solidten/send-agent-connected-email';
 import { SEND_CONFIDENTIAL_LINK_REQUEST_EMAIL_JOB_DEFINITION } from './definitions/solidten/send-confidential-link-request-email';
 import { SEND_SIGNIN_LINK_RETRY_JOB_DEFINITION } from './definitions/solidten/send-signin-link-retry';
 import { SEND_SOLIDTEN_NOTICE_EMAIL_JOB_DEFINITION } from './definitions/solidten/send-solidten-notice-email';
@@ -91,6 +92,7 @@ export const jobsClient = new JobClient([
   PROCESS_SCHEDULED_SEND_JOB_DEFINITION,
   SEND_SOLIDTEN_NOTICE_EMAIL_JOB_DEFINITION,
   SEND_SIGNIN_LINK_RETRY_JOB_DEFINITION,
+  SEND_AGENT_CONNECTED_EMAIL_JOB_DEFINITION,
   RETENTION_SWEEP_JOB_DEFINITION,
   FIELD_FILE_ORPHAN_SWEEP_JOB_DEFINITION,
   PROCESS_RETENTION_JOB_DEFINITION,

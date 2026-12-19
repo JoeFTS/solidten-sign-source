@@ -1,4 +1,6 @@
 import { adminRouter } from './admin-router/router';
+import { agentOAuthRouter } from './agent-oauth-router/router';
+import { agentTokenRouter } from './agent-token-router/router';
 import { apiTokenRouter } from './api-token-router/router';
 import { authRouter } from './auth-router/router';
 import { commentRouter } from './comment-router/router';
@@ -34,6 +36,8 @@ export const appRouter = router({
   admin: adminRouter,
   organisation: organisationRouter,
   apiToken: apiTokenRouter,
+  agentOAuth: agentOAuthRouter, // Solid Ten Sign
+  agentToken: agentTokenRouter, // Solid Ten Sign
   team: teamRouter,
   template: templateRouter,
   webhook: webhookRouter,

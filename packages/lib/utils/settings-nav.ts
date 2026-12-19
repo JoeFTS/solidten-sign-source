@@ -2,6 +2,7 @@ import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import type { OrganisationMemberRole, TeamMemberRole } from '@prisma/client';
 import {
+  BotIcon,
   BracesIcon,
   Building2Icon,
   CreditCardIcon,
@@ -285,6 +286,13 @@ export const getSettingsNavGroups = ({
               path: `/t/${team.url}/settings/tokens`,
               label: msg`API Tokens`,
               icon: BracesIcon,
+            },
+            {
+              // Solid Ten Sign: scoped tokens for automation agents (/api/mcp).
+              key: 'agents',
+              path: `/t/${team.url}/settings/agents`,
+              label: msg`Agents`,
+              icon: BotIcon,
             },
             {
               key: 'webhooks',

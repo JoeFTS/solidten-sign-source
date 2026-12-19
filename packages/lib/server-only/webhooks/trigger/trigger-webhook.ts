@@ -1,6 +1,7 @@
 import type { WebhookTriggerEvents } from '@prisma/client';
 
 import { jobs } from '../../../jobs/client';
+import { recordAgentEvent } from '../../agent-token/agent-events';
 import { addAttachedFilesToWebhookData } from '../../field-file/webhook-attached-files';
 import { getAllWebhooksByEventTrigger } from '../get-all-webhooks-by-event-trigger';
 import { stripWebhookRecipientTokens } from '../webhook-recipient-tokens';
@@ -18,6 +19,9 @@ export type TriggerWebhookOptions = {
 };
 
 export const triggerWebhook = async ({ event, data, userId, teamId, idempotencyKey }: TriggerWebhookOptions) => {
+  // Solid Ten Sign: the agent event feed gets the event name, the document id and the time.
+  recordAgentEvent({ event, data, teamId });
+
   try {
     const registeredWebhooks = await getAllWebhooksByEventTrigger({ event, userId, teamId });
 

@@ -13,6 +13,8 @@ With these two, n8n, Zapier and Make can join Solid Ten Sign to the other apps y
 | [n8n](./n8n.md) | Self-hosted automation. Two workflows you can import |
 | [Zapier](./zapier.md) | Zapier with "Webhooks by Zapier" |
 | [Make](./make.md) | Make (formerly Integromat) |
+| [Connect an agent program](./agent-clients.md) | The text to paste for Claude Code, Cursor, Hermes, OpenClaw, Grok, Meta Muse and others |
+| [Agents (MCP)](./agents.md) | Let Claude Code, Cursor or your own bot prepare drafts and check status. A person sends |
 
 ## Before you start
 
